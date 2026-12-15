@@ -1,8 +1,9 @@
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
-import { z } from "zod";
 import { verifySimHoursRequest } from "./auth.js";
+import { OrderStore } from "./orders.js";
+import { registerTools, type HarnessInfo } from "./tools.js";
 
 // The sandbox tells us which port to use through $PORT.
 // On your Mac we fall back to 3000.
@@ -18,15 +19,26 @@ if (!secret) {
 // How old a signed request may be. OUR DEFAULT: the brief does not state a value.
 const toleranceSeconds = Number(process.env.SIMHOURS_SIGNATURE_TOLERANCE_SECONDS ?? 300);
 
+// Where the harness keeps its working files. These include world tokens: never commit them.
+const dataDir = process.env.HARNESS_DATA_DIR ?? "./data";
+const orders = new OrderStore(dataDir);
+await orders.init();
+
 // What `describe` reports about this harness (Factory contract v1).
-const HARNESS_INFO = {
+const HARNESS_INFO: HarnessInfo = {
   contract_version: "1",
   name: "verified-delivery-harness",
   version: "0.1.0",
   repo_url: process.env.HARNESS_REPO_URL ?? "",
-  harnesses: [] as string[], // coding harnesses: filled in once we register them
-  models: [] as string[], // models: filled in once we route stages to them
+  harnesses: [], // coding harnesses: filled in once we register them
+  models: [], // models: filled in once we route stages to them
 };
+
+// Background work on a new order. Placeholder until discovery is built:
+// it only logs, and the order stays "queued".
+function onNewOrder(orderId: string): void {
+  console.log(`New order queued: ${orderId} (background work not built yet)`);
+}
 
 // Layer 3: the MCP server and its tools.
 function createMcpServer(): McpServer {
@@ -34,27 +46,7 @@ function createMcpServer(): McpServer {
     name: HARNESS_INFO.name,
     version: HARNESS_INFO.version,
   });
-
-  server.registerTool(
-    "describe",
-    {
-      description: "Who this harness is (Factory contract v1).",
-      inputSchema: z.object({}),
-      outputSchema: z.object({
-        contract_version: z.literal("1"),
-        name: z.string(),
-        version: z.string(),
-        repo_url: z.string(),
-        harnesses: z.array(z.string()),
-        models: z.array(z.string()),
-      }),
-    },
-    async () => ({
-      content: [{ type: "text", text: JSON.stringify(HARNESS_INFO) }],
-      structuredContent: HARNESS_INFO,
-    }),
-  );
-
+  registerTools(server, { info: HARNESS_INFO, orders, onNewOrder });
   return server;
 }
 

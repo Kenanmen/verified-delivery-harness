@@ -6,7 +6,8 @@
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
     "call:describe": "tsx --env-file-if-exists=.env scripts/call-describe.ts",
-    "check:auth": "tsx --env-file-if-exists=.env scripts/check-auth.ts"
+    "check:auth": "tsx --env-file-if-exists=.env scripts/check-auth.ts",
+    "check:orders": "tsx --env-file-if-exists=.env scripts/check-orders.ts"
   },
   "keywords": [],
   "author": "",
