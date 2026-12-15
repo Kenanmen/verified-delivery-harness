@@ -4,7 +4,8 @@
   "description": "",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "call:describe": "tsx scripts/call-describe.ts"
   },
   "keywords": [],
   "author": "",
@@ -18,6 +19,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",
