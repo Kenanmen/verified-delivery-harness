@@ -1,9 +1,7 @@
-// Plays Sim Hours: connects to the front door and calls `describe`.
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+// Calls `describe` the way Sim Hours would: signed.
+import { connect } from "./fake-sim-hours.js";
 
-const url = new URL(process.env.FRONT_DOOR_URL ?? "http://localhost:3000/mcp");
-const client = new Client({ name: "fake-sim-hours", version: "0.0.1" });
-await client.connect(new StreamableHTTPClientTransport(url));
+const client = await connect();
 
 const tools = await client.listTools();
 console.log("Tools offered:", tools.tools.map((t) => t.name));

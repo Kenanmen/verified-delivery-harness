@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
-    "call:describe": "tsx scripts/call-describe.ts"
+    "call:describe": "tsx --env-file-if-exists=.env scripts/call-describe.ts",
+    "check:auth": "tsx --env-file-if-exists=.env scripts/check-auth.ts"
   },
   "keywords": [],
   "author": "",

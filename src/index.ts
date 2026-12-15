@@ -2,10 +2,21 @@ import express from "express";
 import { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { z } from "zod";
+import { verifySimHoursRequest } from "./auth.js";
 
 // The sandbox tells us which port to use through $PORT.
 // On your Mac we fall back to 3000.
 const port = Number(process.env.PORT ?? 3000);
+
+// The registration secret Sim Hours shows once when the harness is registered.
+const secret = process.env.SIMHOURS_REGISTRATION_SECRET;
+if (!secret) {
+  console.error("SIMHOURS_REGISTRATION_SECRET is not set. Refusing to start.");
+  process.exit(1);
+}
+
+// How old a signed request may be. OUR DEFAULT: the brief does not state a value.
+const toleranceSeconds = Number(process.env.SIMHOURS_SIGNATURE_TOLERANCE_SECONDS ?? 300);
 
 // What `describe` reports about this harness (Factory contract v1).
 const HARNESS_INFO = {
@@ -49,25 +60,55 @@ function createMcpServer(): McpServer {
 
 // Layer 1: the HTTP server.
 const app = express();
-app.use(express.json());
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-// Layer 2: each MCP request gets a fresh server + transport (stateless mode).
-app.post("/mcp", async (req, res) => {
-  const server = createMcpServer();
-  const transport = new NodeStreamableHTTPServerTransport({
-    sessionIdGenerator: undefined,
-  });
-  res.on("close", () => {
-    transport.close();
-    server.close();
-  });
-  await server.connect(transport);
-  await transport.handleRequest(req, res, req.body);
-});
+app.post(
+  "/mcp",
+  // Keep the body as RAW BYTES: the signature covers the exact bytes Sim Hours sent.
+  express.raw({ type: "*/*", limit: "5mb" }),
+  async (req, res) => {
+    const rawBody: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+
+    // The security gate: nothing reaches MCP unless it came from Sim Hours.
+    const check = verifySimHoursRequest({
+      authorization: req.get("authorization"),
+      signature: req.get("x-simhours-signature"),
+      rawBody,
+      secret,
+      nowSeconds: Math.floor(Date.now() / 1000),
+      toleranceSeconds,
+    });
+    if (!check.ok) {
+      console.warn(`Rejected /mcp call: ${check.reason}`);
+      res.status(401).json({ error: "unauthorized" });
+      return;
+    }
+
+    // Only now parse the JSON, from the same bytes we verified.
+    let body: unknown;
+    try {
+      body = JSON.parse(rawBody.toString("utf8"));
+    } catch {
+      res.status(400).json({ error: "body is not valid JSON" });
+      return;
+    }
+
+    // Layer 2: each MCP request gets a fresh server + transport (stateless mode).
+    const server = createMcpServer();
+    const transport = new NodeStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
+    res.on("close", () => {
+      transport.close();
+      server.close();
+    });
+    await server.connect(transport);
+    await transport.handleRequest(req, res, body);
+  },
+);
 
 app.listen(port, (error) => {
   // Express 5 passes startup errors (e.g. port already in use) to this callback.
