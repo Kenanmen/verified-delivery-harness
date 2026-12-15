@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile, link, unlink, rename } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile, link, unlink, rename } from "node:fs/promises";
 import path from "node:path";
 
 // Order records, one JSON file per order: <dataDir>/orders/<order_id>.json
@@ -82,6 +82,20 @@ export class OrderStore {
     } finally {
       await unlink(tmp).catch(() => {});
     }
+  }
+
+  // All orders on disk. Fine for a handful of orders per run.
+  async all(): Promise<OrderRecord[]> {
+    const names = (await readdir(this.dir)).filter((f) => f.endsWith(".json"));
+    const records = await Promise.all(
+      names.map(async (f) => JSON.parse(await readFile(path.join(this.dir, f), "utf8")) as OrderRecord),
+    );
+    return records;
+  }
+
+  // The new_product order that created a product, if any.
+  async findProductOrder(productId: string): Promise<OrderRecord | null> {
+    return (await this.all()).find((o) => o.kind === "new_product" && o.product_id === productId) ?? null;
   }
 
   // Replaces an existing order's record without ever leaving a half-written file:

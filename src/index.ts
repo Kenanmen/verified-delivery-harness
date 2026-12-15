@@ -4,6 +4,9 @@ import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { verifySimHoursRequest } from "./auth.js";
 import { OrderStore } from "./orders.js";
 import { registerTools, type HarnessInfo } from "./tools.js";
+import { DeliveryStore } from "./deliveries.js";
+import { TrafficChannel } from "./traffic.js";
+import { HarnessRouter } from "./router.js";
 
 // The sandbox tells us which port to use through $PORT.
 // On your Mac we fall back to 3000.
@@ -23,6 +26,9 @@ const toleranceSeconds = Number(process.env.SIMHOURS_SIGNATURE_TOLERANCE_SECONDS
 const dataDir = process.env.HARNESS_DATA_DIR ?? "./data";
 const orders = new OrderStore(dataDir);
 await orders.init();
+const deliveries = new DeliveryStore(dataDir);
+await deliveries.init();
+const traffic = new TrafficChannel(deliveries, new HarnessRouter(orders));
 
 // What `describe` reports about this harness (Factory contract v1).
 const HARNESS_INFO: HarnessInfo = {
@@ -46,7 +52,7 @@ function createMcpServer(): McpServer {
     name: HARNESS_INFO.name,
     version: HARNESS_INFO.version,
   });
-  registerTools(server, { info: HARNESS_INFO, orders, onNewOrder });
+  registerTools(server, { info: HARNESS_INFO, orders, traffic, onNewOrder });
   return server;
 }
 

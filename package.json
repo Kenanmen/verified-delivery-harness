@@ -7,7 +7,10 @@
     "typecheck": "tsc --noEmit",
     "call:describe": "tsx --env-file-if-exists=.env scripts/call-describe.ts",
     "check:auth": "tsx --env-file-if-exists=.env scripts/check-auth.ts",
-    "check:orders": "tsx --env-file-if-exists=.env scripts/check-orders.ts"
+    "check:orders": "tsx --env-file-if-exists=.env scripts/check-orders.ts",
+    "check:deliver": "tsx --env-file-if-exists=.env scripts/check-deliver.ts",
+    "check:traffic": "tsx scripts/check-traffic.ts",
+    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic"
   },
   "keywords": [],
   "author": "",

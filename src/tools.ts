@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { OrderStore, productIdFor, type OrderRecord } from "./orders.js";
+import type { TrafficChannel } from "./traffic.js";
 
 export interface HarnessInfo {
   contract_version: "1";
@@ -26,9 +27,14 @@ const orderStates = ["queued", "discovering", "building", "testing", "deploying"
 
 export function registerTools(
   server: McpServer,
-  deps: { info: HarnessInfo; orders: OrderStore; onNewOrder: (orderId: string) => void },
+  deps: {
+    info: HarnessInfo;
+    orders: OrderStore;
+    traffic: TrafficChannel;
+    onNewOrder: (orderId: string) => void;
+  },
 ): void {
-  const { info, orders, onNewOrder } = deps;
+  const { info, orders, traffic, onNewOrder } = deps;
 
   // describe: who this harness is. Answers within 5 s.
   server.registerTool(
@@ -139,5 +145,29 @@ export function registerTools(
         release: order.release,
       });
     },
+  );
+
+  // deliver: live traffic for a product. Passed to the product's live version.
+  // Answers within the scenario's deadline. The same request_id twice returns
+  // the first result and changes nothing.
+  server.registerTool(
+    "deliver",
+    {
+      description: "Live traffic for a product (Factory contract v1).",
+      inputSchema: z.object({
+        product_id: z.string().min(1),
+        request_id: z.string().min(1),
+        kind: z.string().min(1),
+        virtual_now: timeValue,
+        payload: z.unknown(),
+      }),
+      outputSchema: z.object({
+        request_id: z.string(),
+        status: z.enum(["handled", "deferred", "rejected"]),
+        served_by_version: z.string(),
+        summary: z.string(),
+      }),
+    },
+    async (input) => result({ ...(await traffic.deliver(input)) }),
   );
 }
