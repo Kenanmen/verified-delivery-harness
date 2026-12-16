@@ -109,7 +109,7 @@ export async function discover(args: {
     const question = q.question.slice(0, 500);
     try {
       const res = await world.call<any>("ask_person", { persona_id: q.persona_id, question });
-      const answer = String(res?.answer ?? res?.text ?? JSON.stringify(res));
+      const answer = String(res?.reply ?? res?.answer ?? res?.text ?? JSON.stringify(res));
       answers.push({ persona_id: q.persona_id, question, answer });
       await records.conversation(productId, { at: new Date().toISOString(), order_id: orderId, type: "ask_person", persona_id: q.persona_id, question, answer });
     } catch (err) {

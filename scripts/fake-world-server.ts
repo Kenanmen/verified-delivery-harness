@@ -41,7 +41,7 @@ export function startFakeWorld(port: number, data: { orders: FakeOrder[]; ticket
         }
       });
     reg("view", () => ({ brief: "Halden Trail returns desk", people: PEOPLE, virtual_now: "2026-12-14T13:00:00Z", phase: "order" }));
-    reg("ask_person", (a) => ({ answer: ANSWERS[a.persona_id] ?? "I don't know." }));
+    reg("ask_person", (a) => ({ persona_id: a.persona_id, reply: ANSWERS[a.persona_id] ?? "I don't know." }));
     reg("policy_list", () => ({ pages: [] }));
     reg("mark_build_complete", (a) => ({ order_id: a.order_id, product_id: a.release?.product_id, version: a.release?.version, seq: 1, repeat: false }));
     reg("report_change_live", (a) => ({ order_id: a.order_id, version: a.version, seq: 2 }));
