@@ -79,11 +79,9 @@ export function createHandlers(deps: HandlerDeps) {
       };
       const { created, record: stored } = await orders.createIfAbsent(record);
       if (created) onNewOrder(stored.order_id);
-      return {
-        accepted: true,
-        product_id: stored.product_id,
-        message: created ? "Order accepted." : "Order already received; same order.",
-      };
+      // The same order_id must get exactly the same answer every time (contract rule
+      // "idempotent"), so the answer is built only from what was stored the first time.
+      return { accepted: true, product_id: stored.product_id, message: "Order accepted." };
     },
 
     // Where an order stands (5 s). release is a version string, per the guide.

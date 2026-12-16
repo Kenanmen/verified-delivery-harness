@@ -44,7 +44,7 @@ check("submit_order returned a product_id", typeof productId === "string" && pro
 // 2. Same order again: same answer, no second order.
 const again = await call("submit_order", order);
 check("repeat order_id: same product_id", again.data?.product_id === productId);
-check("repeat order_id: still accepted", again.data?.accepted === true, String(again.data?.message));
+check("repeat order_id: identical answer", JSON.stringify(again.data) === JSON.stringify(first.data), String(again.data?.message));
 
 // 3. Five identical submits at the same moment: still one order.
 const racingId = `race-order-${Date.now()}`;

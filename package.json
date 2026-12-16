@@ -13,7 +13,8 @@
     "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic",
     "gate": "tsx checks/refund-desk/run.ts",
     "e2e": "tsx scripts/e2e.ts",
-    "start": "tsx --env-file-if-exists=.env src/index.ts"
+    "start": "tsx --env-file-if-exists=.env src/index.ts",
+    "relay-key": "node scripts/set-relay-key.mjs"
   },
   "keywords": [],
   "author": "",
