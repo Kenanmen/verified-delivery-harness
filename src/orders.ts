@@ -14,7 +14,12 @@ export type OrderState =
   | "live"
   | "failed";
 
+// Order ids repeat across runs (e.g. "check-order-1" in every practice run),
+// so an order is identified by its run AND its order id.
+export const orderKey = (runId: string, orderId: string) => `${runId}:${orderId}`;
+
 export interface OrderRecord {
+  key: string; // orderKey(run_id, order_id)
   order_id: string;
   run_id: string;
   kind: "new_product" | "change";
@@ -52,15 +57,15 @@ export class OrderStore {
     await mkdir(this.dir, { recursive: true });
   }
 
-  private fileFor(orderId: string): string {
-    // Hash the id for the file name, so any characters in an id are safe on disk.
-    const safe = createHash("sha256").update(orderId).digest("hex").slice(0, 32);
+  private fileFor(key: string): string {
+    // Hash the key for the file name, so any characters in an id are safe on disk.
+    const safe = createHash("sha256").update(`v2:${key}`).digest("hex").slice(0, 32);
     return path.join(this.dir, `${safe}.json`);
   }
 
-  async get(orderId: string): Promise<OrderRecord | null> {
+  async get(key: string): Promise<OrderRecord | null> {
     try {
-      return JSON.parse(await readFile(this.fileFor(orderId), "utf8")) as OrderRecord;
+      return JSON.parse(await readFile(this.fileFor(key), "utf8")) as OrderRecord;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw err;
@@ -72,7 +77,7 @@ export class OrderStore {
   // Atomic: write a temp file, then link() it to the final name. link() fails with
   // EEXIST if the final file already exists, so two racing calls can't both create.
   async createIfAbsent(record: OrderRecord): Promise<{ created: boolean; record: OrderRecord }> {
-    const final = this.fileFor(record.order_id);
+    const final = this.fileFor(record.key);
     const tmp = `${final}.${randomUUID()}.tmp`;
     await writeFile(tmp, JSON.stringify(record, null, 2));
     try {
@@ -80,7 +85,7 @@ export class OrderStore {
       return { created: true, record };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      const existing = await this.get(record.order_id);
+      const existing = await this.get(record.key);
       if (!existing) throw new Error(`Order file vanished: ${record.order_id}`);
       return { created: false, record: existing };
     } finally {
@@ -94,7 +99,7 @@ export class OrderStore {
     const records = await Promise.all(
       names.map(async (f) => JSON.parse(await readFile(path.join(this.dir, f), "utf8")) as OrderRecord),
     );
-    return records;
+    return records.filter((r) => r.key); // records from before run-scoping are ignored
   }
 
   // The new_product order that created a product, if any.
@@ -104,11 +109,18 @@ export class OrderStore {
 
   // Replaces an existing order's record without ever leaving a half-written file:
   // write a temp file, then rename() it over the old one (atomic on the same disk).
-  async update(orderId: string, change: Partial<OrderRecord>): Promise<OrderRecord> {
-    const current = await this.get(orderId);
-    if (!current) throw new Error(`Unknown order: ${orderId}`);
-    const next = { ...current, ...change, order_id: current.order_id };
-    const final = this.fileFor(orderId);
+  // order_status only carries order_id: the most recent order with that id.
+  async latestByOrderId(orderId: string): Promise<OrderRecord | null> {
+    const matches = (await this.all()).filter((o) => o.order_id === orderId && o.key);
+    matches.sort((a, b) => a.received_at.localeCompare(b.received_at));
+    return matches[matches.length - 1] ?? null;
+  }
+
+  async update(key: string, change: Partial<OrderRecord>): Promise<OrderRecord> {
+    const current = await this.get(key);
+    if (!current) throw new Error(`Unknown order: ${key}`);
+    const next = { ...current, ...change, key: current.key, order_id: current.order_id };
+    const final = this.fileFor(key);
     const tmp = `${final}.${randomUUID()}.tmp`;
     await writeFile(tmp, JSON.stringify(next, null, 2));
     await rename(tmp, final);

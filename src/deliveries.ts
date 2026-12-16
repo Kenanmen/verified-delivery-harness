@@ -47,9 +47,10 @@ export class DeliveryStore {
     return path.join(this.resultsDir, `${safe}.json`);
   }
 
-  async getResult(requestId: string): Promise<DeliveryResult | null> {
+  // request ids repeat across runs ("CK-1"), so results are keyed by product + request id.
+  async getResult(productId: string, requestId: string): Promise<DeliveryResult | null> {
     try {
-      return JSON.parse(await readFile(this.fileFor(requestId), "utf8")) as DeliveryResult;
+      return JSON.parse(await readFile(this.fileFor(`${productId}:${requestId}`), "utf8")) as DeliveryResult;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw err;
@@ -58,8 +59,8 @@ export class DeliveryStore {
 
   // Saves the first result for a request_id. If one is already saved, keeps it and returns it.
   // Same atomic temp-file + link() technique as the order store.
-  async saveFirstResult(result: DeliveryResult): Promise<DeliveryResult> {
-    const final = this.fileFor(result.request_id);
+  async saveFirstResult(productId: string, result: DeliveryResult): Promise<DeliveryResult> {
+    const final = this.fileFor(`${productId}:${result.request_id}`);
     const tmp = `${final}.${randomUUID()}.tmp`;
     await writeFile(tmp, JSON.stringify(result, null, 2));
     try {
@@ -67,7 +68,7 @@ export class DeliveryStore {
       return result;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      const existing = await this.getResult(result.request_id);
+      const existing = await this.getResult(productId, result.request_id);
       if (!existing) throw new Error(`Delivery result vanished: ${result.request_id}`);
       return existing;
     } finally {

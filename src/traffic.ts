@@ -38,14 +38,15 @@ export class TrafficChannel {
     const receivedAt = new Date().toISOString();
 
     // 1. Already answered (even before a restart)? Return the first result, change nothing.
-    const saved = await this.store.getResult(input.request_id);
+    const saved = await this.store.getResult(input.product_id, input.request_id);
     if (saved) {
       await this.logAnswer(input, saved, receivedAt, true);
       return saved;
     }
 
     // 2. Being processed right now? Wait for that same result.
-    const running = this.inFlight.get(input.request_id);
+    const flightKey = `${input.product_id}:${input.request_id}`;
+    const running = this.inFlight.get(flightKey);
     if (running) {
       const result = await running;
       await this.logAnswer(input, result, receivedAt, true);
@@ -53,8 +54,8 @@ export class TrafficChannel {
     }
 
     // 3. First time: process it once.
-    const work = this.processOnce(input).finally(() => this.inFlight.delete(input.request_id));
-    this.inFlight.set(input.request_id, work);
+    const work = this.processOnce(input).finally(() => this.inFlight.delete(flightKey));
+    this.inFlight.set(flightKey, work);
     const result = await work;
     await this.logAnswer(input, result, receivedAt, false);
     return result;
@@ -80,7 +81,7 @@ export class TrafficChannel {
       // (Money calls carry idempotency keys, so a retry can't pay twice.)
       return { request_id: input.request_id, status: "rejected", served_by_version: live.version, summary: `Error: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500) };
     }
-    return this.store.saveFirstResult({
+    return this.store.saveFirstResult(input.product_id, {
       request_id: input.request_id,
       served_by_version: live.version,
       ...outcome,

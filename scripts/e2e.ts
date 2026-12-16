@@ -114,6 +114,18 @@ try {
   const before = world.fw.money.length;
   await d("T1", "R1-NEW-ID", "2026-12-14T19:00:00Z");
   check("re-delivery under new request_id: no new money", world.fw.money.length === before);
+  // 7. A NEW run that reuses the same order id (Sim Hours does this): a new product, built from scratch.
+  const sub2 = await call("submit_order", { order_id: "ORD-1", run_id: "RUN-2", kind: "new_product", client_name: "Halden Trail", request_text: "Returns desk.", world: w, virtual_now: "2026-12-14T13:00:00Z" });
+  check("new run, same order id: a different product", sub2.accepted === true && sub2.product_id !== pid, sub2.product_id);
+  for (let i = 0; i < 150; i++) {
+    const s2 = await call("order_status", { order_id: "ORD-1" });
+    if (s2.state === "live" || s2.state === "failed") break;
+    await sleep(200);
+  }
+  const builds = world.calls.filter((c) => c.tool === "mark_build_complete").length;
+  check("new run built and released again", builds === 2, `${builds} mark_build_complete calls`);
+  const fresh = await call("deliver", { product_id: sub2.product_id, request_id: "R1", kind: "ticket.created", virtual_now: "2026-12-14T15:00:00Z", payload: { ticket_id: "T1", order_id: "HT-1" } });
+  check("same request id in the new run is handled fresh by its 1.0.0", fresh.status === "handled" && fresh.served_by_version === "1.0.0", fresh.summary);
 } catch (e) {
   failures++;
   console.log("ERROR", e);

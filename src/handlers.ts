@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OrderStore, productIdFor, type OrderRecord } from "./orders.js";
+import { OrderStore, orderKey, productIdFor, type OrderRecord } from "./orders.js";
 import type { TrafficChannel } from "./traffic.js";
 
 // The four Factory contract v1 tools as plain functions, shared by the HTTPS
@@ -68,9 +68,12 @@ export function createHandlers(deps: HandlerDeps) {
       if (input.kind === "change" && !input.product_id) {
         return { accepted: false, product_id: "", message: "A change order needs product_id." };
       }
+      const key = orderKey(input.run_id, input.order_id);
       const record: OrderRecord = {
         ...input,
-        product_id: input.kind === "change" ? input.product_id! : productIdFor(input.client_name, input.order_id),
+        key,
+        // Product ids are unique per run, so a new run never reuses an old product.
+        product_id: input.kind === "change" ? input.product_id! : productIdFor(input.client_name, key),
         received_at: new Date().toISOString(),
         state: "queued",
         stage: null,
@@ -78,7 +81,7 @@ export function createHandlers(deps: HandlerDeps) {
         release: null,
       };
       const { created, record: stored } = await orders.createIfAbsent(record);
-      if (created) onNewOrder(stored.order_id);
+      if (created) onNewOrder(stored.key);
       // The same order_id must get exactly the same answer every time (contract rule
       // "idempotent"), so the answer is built only from what was stored the first time.
       return { accepted: true, product_id: stored.product_id, message: "Order accepted." };
@@ -87,7 +90,7 @@ export function createHandlers(deps: HandlerDeps) {
     // Where an order stands (5 s). release is a version string, per the guide.
     async order_status(raw: unknown) {
       const { order_id } = orderStatusInput.parse(raw);
-      const order = await orders.get(order_id);
+      const order = await orders.latestByOrderId(order_id);
       if (!order) throw new Error(`Unknown order_id: ${order_id}`);
       const out: { state: string; stage?: string; note?: string; release?: string } = { state: order.state };
       if (order.stage) out.stage = order.stage;

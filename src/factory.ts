@@ -35,18 +35,18 @@ export class Factory {
   }
 
   // Called by submit_order for a new order: runs it in the background, in order per product.
-  start(orderId: string): void {
+  start(key: string): void {
     void (async () => {
-      const order = await this.d.orders.get(orderId);
+      const order = await this.d.orders.get(key);
       if (!order) return;
       const prev = this.queues.get(order.product_id) ?? Promise.resolve();
       const next = prev
         .catch(() => {})
         .then(() => (order.kind === "new_product" ? this.newProduct(order) : this.change(order)))
         .catch(async (err) => {
-          console.error(`Order ${orderId} failed:`, err);
-          await this.d.orders.update(orderId, { state: "failed", note: String(err instanceof Error ? err.message : err).slice(0, 300) });
-          await this.d.records.event({ type: "order_failed", order_id: orderId, error: String(err) });
+          console.error(`Order ${order.order_id} failed:`, err);
+          await this.d.orders.update(order.key, { state: "failed", note: String(err instanceof Error ? err.message : err).slice(0, 300) });
+          await this.d.records.event({ type: "order_failed", order_id: order.order_id, run_id: order.run_id, error: String(err) });
         });
       this.queues.set(order.product_id, next);
     })();
@@ -75,9 +75,9 @@ export class Factory {
     });
   }
 
-  private set(orderId: string, state: OrderRecord["state"], stageName: string | null, note: string) {
-    console.log(`[${orderId}] ${state}${stageName ? ` / ${stageName}` : ""}: ${note}`);
-    return this.d.orders.update(orderId, { state, stage: stageName, note });
+  private set(order: OrderRecord, state: OrderRecord["state"], stageName: string | null, note: string) {
+    console.log(`[${order.order_id}] ${state}${stageName ? ` / ${stageName}` : ""}: ${note}`);
+    return this.d.orders.update(order.key, { state, stage: stageName, note });
   }
 
   private factoryWorld(order: OrderRecord) {
@@ -138,7 +138,7 @@ export class Factory {
     const world = this.factoryWorld(order);
     if (!world.isReal) {
       // Sim Hours' "Check contract" uses a synthetic world: nothing to discover or build.
-      await this.set(order.order_id, "live", null, "Synthetic world (contract check): nothing built.");
+      await this.set(order, "live", null, "Synthetic world (contract check): nothing built.");
       return;
     }
     const version = "1.0.0";
@@ -147,7 +147,7 @@ export class Factory {
     const factoryTools = await world.listTools().catch(() => []);
     await this.d.records.event({ type: "world_tools", token: "factory", product_id: order.product_id, tools: factoryTools.map((t) => ({ name: t.name, input: t.inputSchema })) });
 
-    await this.set(order.order_id, "discovering", "analyse", "Asking the client's people.");
+    await this.set(order, "discovering", "analyse", "Asking the client's people.");
     const found = await stage(this.d.records, base, "discover", "fixed-questions", async () => {
       const r = await discover({ world, records: this.d.records, productId: order.product_id, orderId: order.order_id, log: console.log });
       return { value: r, note: `${r.answers.length} answers from ${r.people.length} people` };
@@ -159,7 +159,7 @@ export class Factory {
       return { value: m, note: `defaults to confirm: ${m.defaults_to_confirm.join(", ")}` };
     });
 
-    await this.set(order.order_id, "building", "implement", "Building version 1.0.0 from the mold.");
+    await this.set(order, "building", "implement", "Building version 1.0.0 from the mold.");
     const workDir = path.join(dir, "repo");
     const b = await stage(this.d.records, base, "implement", "template-builder", async () => {
       const r = await build({
@@ -170,13 +170,13 @@ export class Factory {
     });
     const releaseDir = await this.snapshot(order, version, workDir);
 
-    await this.set(order.order_id, "testing", "evaluate", "Running the examiner's checks.");
+    await this.set(order, "testing", "evaluate", "Running the examiner's checks.");
     await stage(this.d.records, base, "evaluate", "fixed-checks", async () => {
       await this.gate(order, releaseDir, version);
       return { value: null, commit: b.commitSha, outcome: "passed" };
     });
 
-    await this.set(order.order_id, "deploying", "deploy", "Starting version 1.0.0.");
+    await this.set(order, "deploying", "deploy", "Starting version 1.0.0.");
     await stage(this.d.records, base, "deploy", "local-deploy", async () => {
       const mod = await import(new URL(`file://${path.join(releaseDir, "src", "app.ts")}`).href);
       const app = await this.appFor(order, mold, version, mod);
@@ -188,14 +188,14 @@ export class Factory {
     const rel = this.release(order, version, b, `Built from mold ${mold.mold_version}; ${found.answers.length} answers; defaults marked in mold.json.`);
     const done = await world.call("mark_build_complete", { order_id: order.order_id, release: rel });
     await this.d.records.event({ type: "mark_build_complete", ...base, version, commit: b.commitSha, result: done });
-    await this.d.orders.update(order.order_id, { state: "live", stage: null, note: `Version ${version} is live.`, release: version });
+    await this.d.orders.update(order.key, { state: "live", stage: null, note: `Version ${version} is live.`, release: version });
   }
 
   private async change(order: OrderRecord): Promise<void> {
     const base = { product_id: order.product_id, order_id: order.order_id, run_id: order.run_id };
     const world = this.factoryWorld(order);
     if (!world.isReal) {
-      await this.set(order.order_id, "live", null, "Synthetic world (contract check): change accepted, nothing built.");
+      await this.set(order, "live", null, "Synthetic world (contract check): change accepted, nothing built.");
       return;
     }
     const dir = this.productDir(order.product_id);
@@ -203,7 +203,7 @@ export class Factory {
     const pointerVersion = (this.d.deployments.liveApp(order.product_id)?.version ?? "1.0.0").split(".").map(Number);
     const version = `${pointerVersion[0]}.${(pointerVersion[1] ?? 0) + 1}.0`;
 
-    await this.set(order.order_id, "discovering", "analyse", "Reading the change order.");
+    await this.set(order, "discovering", "analyse", "Reading the change order.");
     const mold = await stage(this.d.records, base, "plan", "change-reader", async () => {
       const ch = applyChange(previous.policy, order.request_text, `policy-${version}`);
       const m: Mold = {
@@ -221,7 +221,7 @@ export class Factory {
       return { value: m, note: ch.understood.join("; ") };
     });
 
-    await this.set(order.order_id, "building", "implement", `Building version ${version}.`);
+    await this.set(order, "building", "implement", `Building version ${version}.`);
     const workDir = path.join(dir, "repo");
     const b = await stage(this.d.records, base, "implement", "template-builder", async () => {
       const r = await build({
@@ -232,13 +232,13 @@ export class Factory {
     });
     const releaseDir = await this.snapshot(order, version, workDir);
 
-    await this.set(order.order_id, "testing", "evaluate", "Running the examiner's checks on the change.");
+    await this.set(order, "testing", "evaluate", "Running the examiner's checks on the change.");
     await stage(this.d.records, base, "evaluate", "fixed-checks", async () => {
       await this.gate(order, releaseDir, version);
       return { value: null, commit: b.commitSha, outcome: "passed" };
     });
 
-    await this.set(order.order_id, "deploying", "deploy", `Starting ${version} beside the live version.`);
+    await this.set(order, "deploying", "deploy", `Starting ${version} beside the live version.`);
     await stage(this.d.records, base, "deploy", "blue-green", async () => {
       const mod = await import(new URL(`file://${path.join(releaseDir, "src", "app.ts")}`).href);
       const app = await this.appFor(order, mold, version, mod);
@@ -249,6 +249,6 @@ export class Factory {
 
     const done = await world.call("report_change_live", { order_id: order.order_id, version, commit_sha: b.commitSha });
     await this.d.records.event({ type: "report_change_live", ...base, version, commit: b.commitSha, result: done });
-    await this.d.orders.update(order.order_id, { state: "live", stage: null, note: `Change live as ${version}.`, release: version });
+    await this.d.orders.update(order.key, { state: "live", stage: null, note: `Change live as ${version}.`, release: version });
   }
 }
