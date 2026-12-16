@@ -27,13 +27,16 @@ export function startFakeWorld(port: number, data: { orders: FakeOrder[]; ticket
 
   const make = () => {
     const server = new McpServer({ name: "fake-world", version: "0.0.1" });
+    // Service tools answer inside {"replayed", "response", "status", "tool"}, like the real world.
+    const services = fw.world.toolNames!;
     const reg = (name: string, fn: (a: any) => Promise<any> | any) =>
       server.registerTool(name, { description: name, inputSchema: any }, async (a: any) => {
         calls.push({ tool: name, args: a });
         // Same envelope as the real Sim Hours: {"ok", "data", "error", "grade"}
         try {
           const r = await fn(a);
-          return { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, data: r ?? {}, error: null, grade: null }) }] };
+          const data = services.has(name) ? { replayed: false, response: r ?? {}, status: "ok", tool: name } : r ?? {};
+          return { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, data, error: null, grade: null }) }] };
         } catch (e) {
           const msg = String(e instanceof Error ? e.message : e);
           const code = msg.match(/\b(out_of_stock|exceeds_remaining|not_found|invalid_args)\b/)?.[1] ?? (msg.includes("503") ? "unavailable" : "tool_error");

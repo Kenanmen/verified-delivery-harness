@@ -41,9 +41,14 @@ export function createFakeWorld(opts: { orders: FakeOrder[]; tickets: Record<str
       }
       switch (tool) {
         case "helpdesk_get_ticket": {
+          // The real Halden Trail shape (seen in a real run).
           const t = opts.tickets[a.ticket_id];
           if (!t) throw new Error("not_found");
-          return { ticket_id: a.ticket_id, ticket: { ...t, text: "" }, text: t.text, replies: [], merged_into: null };
+          const o = opts.orders.find((x) => x.customer_id === t.customer_id);
+          return {
+            merged_into: "", notes: 0, replies: 0, text: t.text, ticket_id: a.ticket_id,
+            ticket: { channel: "email", created_at: "2026-12-14T08:20:00-05:00", customer: t.customer_id, email: t.email ?? o?.customer_email ?? "", id: a.ticket_id, order_id: t.order_id ?? "", status: statuses[a.ticket_id] ?? "open", text: t.text },
+          };
         }
         case "helpdesk_reply":
           return idem(a.idempotency_key, () => (replies.push({ ticket_id: a.ticket_id, text: a.text }), { ok: true }));
@@ -54,9 +59,13 @@ export function createFakeWorld(opts: { orders: FakeOrder[]; tickets: Record<str
         case "helpdesk_customer_returns":
           return { count: opts.returns?.[a.customer] ?? 0 };
         case "payments_get_order": {
+          // The real shape: {order: {id, customer, email, delivered_on, gift, dispute_open, lines: {L1: {...}}}}
           const o = opts.orders.find((x) => x.order_id === a.order_id);
           if (!o) throw new Error("not_found");
-          return structuredClone(o);
+          const lines: Record<string, any> = {};
+          for (const l of o.lines) lines[l.line_id] = { qty: 1, sku: l.kind === "shipping" ? "shipping" : String(l.name).toLowerCase().replace(/ /g, "-"), parts: l.kit_parts ?? [], ...structuredClone(l) };
+          for (const l of Object.values(lines)) delete (l as any).kit_parts;
+          return { order: { id: o.order_id, customer: o.customer_id, email: o.customer_email, delivered_on: o.delivered_on, gift: o.gift, dispute_open: o.dispute_open, lines } };
         }
         case "payments_find_orders":
           return { order_ids: opts.orders.filter((o) => o.customer_email === a.query || o.customer_id === a.query).map((o) => o.order_id) };

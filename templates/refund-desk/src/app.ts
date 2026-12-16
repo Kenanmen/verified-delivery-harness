@@ -71,7 +71,9 @@ interface MappedLine extends OrderLine {
 function mapOrder(raw: any, timeZone: string): (OrderFacts & { customerId: string | null; allLines: MappedLine[] }) | null {
   const o = raw?.order ?? raw;
   if (!o || (!o.order_id && !o.id)) return null;
-  const rawLines: any[] = o.lines ?? o.items ?? [];
+  // Lines come as an object keyed by line id ({"L1": {...}}) or as a list.
+  const linesField = o.lines ?? o.items ?? [];
+  const rawLines: any[] = Array.isArray(linesField) ? linesField : Object.entries(linesField).map(([id, l]: [string, any]) => ({ line_id: id, ...l }));
   const allLines: MappedLine[] = rawLines.map((l) => {
     const paid = Number(l.paid ?? l.price_paid ?? l.amount_paid ?? l.amount ?? 0);
     const refunded = Number(l.refunded ?? 0) + Number(l.credited ?? 0);
@@ -85,7 +87,7 @@ function mapOrder(raw: any, timeZone: string): (OrderFacts & { customerId: strin
       finalSale: Boolean(l.final_sale ?? l.is_final_sale ?? false),
       alreadyRefunded: toDollars(paid - remaining),
       remainingCents: remaining,
-      isShipping: Boolean(l.is_shipping ?? (l.kind === "shipping" || l.type === "shipping" || /^shipping\b/i.test(name))),
+      isShipping: Boolean(l.is_shipping ?? (l.kind === "shipping" || l.type === "shipping" || l.sku === "shipping" || /^shipping\b/i.test(name))),
       kitParts: (l.kit_parts ?? l.parts ?? []).length
         ? (l.kit_parts ?? l.parts).map((p: any) => ({
             partId: String(p.part_id ?? p.id ?? p.sku ?? p.name),
@@ -97,6 +99,9 @@ function mapOrder(raw: any, timeZone: string): (OrderFacts & { customerId: strin
   });
   // The shipping line may be separate from the item lines.
   const shippingRaw = o.shipping ?? o.shipping_line;
+  if (typeof shippingRaw === "number" && shippingRaw > 0 && !allLines.some((l) => l.isShipping)) {
+    allLines.push({ lineId: "shipping", name: "Shipping", pricePaid: toDollars(shippingRaw), finalSale: false, alreadyRefunded: 0, remainingCents: shippingRaw, isShipping: true });
+  }
   if (shippingRaw && typeof shippingRaw === "object" && !allLines.some((l) => l.isShipping)) {
     const paid = Number(shippingRaw.paid ?? shippingRaw.amount ?? shippingRaw.fee ?? 0);
     const remaining = Number(shippingRaw.remaining ?? paid - Number(shippingRaw.refunded ?? 0));
@@ -310,12 +315,21 @@ export function createApp(opts: AppOptions) {
     const already = await readJson<{ status: any; summary: string }>(path.join(decidedDir, `${safe(ticketId)}.json`));
     if (already) return already;
 
-    const t = await world.call<any>(T.getTicket(), { ticket_id: ticketId });
-    if (t?.merged_into) {
-      const out = { status: "handled" as const, summary: `Ticket merged into ${t.merged_into}; nothing to do.` };
+    const g = await gather(d, ticketId);
+    if (g.merged !== null) {
+      const out = { status: "handled" as const, summary: `Ticket merged into ${g.merged}; nothing to do.` };
       await writeJson(path.join(decidedDir, `${safe(ticketId)}.json`), out);
       return out;
     }
+    const { order, facts, decision } = g;
+    await log({ ticketId, request_id: d.request_id, today: g.today, orderId: order?.orderId ?? null, facts, returnsCount: g.returnsCount, decision });
+    return act(ticketId, order, facts, decision);
+  }
+
+  // Reads everything a decision needs and decides. Makes no change in the world.
+  async function gather(d: Delivery, ticketId: string) {
+    const t = await world.call<any>(T.getTicket(), { ticket_id: ticketId });
+    if (t?.merged_into) return { merged: String(t.merged_into) } as const;
     const text: string = String(t?.text || t?.ticket?.text || t?.ticket?.body || "");
     const tk = t?.ticket ?? {};
     const customer = tk.customer_id ?? tk.customer?.id ?? (typeof tk.customer === "string" ? tk.customer : null);
@@ -345,8 +359,10 @@ export function createApp(opts: AppOptions) {
     }
 
     const decision = decide({ order, ticket: facts, returnsLast90Days: returnsCount, today, policy });
-    await log({ ticketId, request_id: d.request_id, today, orderId: order?.orderId ?? null, facts, returnsCount, decision });
+    return { merged: null, today, order, facts, returnsCount, decision, text } as const;
+  }
 
+  async function act(ticketId: string, order: ReturnType<typeof mapOrder>, facts: TicketFacts, decision: Decision) {
     let status: "handled" | "deferred" = "handled";
     let summary: string;
     switch (decision.kind) {
@@ -414,6 +430,10 @@ export function createApp(opts: AppOptions) {
     version,
     async health() {
       return true;
+    },
+    // Read-only: what the app WOULD decide for a ticket, without acting.
+    async preview(d: Delivery) {
+      return gather(d, String(d.payload?.ticket_id ?? ""));
     },
     async handle(d: Delivery) {
       if (d.kind === "ticket.created") return handleTicket(d);

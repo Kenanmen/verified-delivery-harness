@@ -91,7 +91,10 @@ export class WorldClient {
           throw err;
         }
         await this.log({ tool, args, attempt, ms: Date.now() - started, ok: true });
-        return (enveloped ? data.data : data) as T;
+        // Inside the envelope, service tools answer {"replayed", "response": {...}, "status", "tool"}.
+        let out: any = enveloped ? data.data : data;
+        if (out && typeof out === "object" && "response" in out && ("tool" in out || "replayed" in out || "status" in out)) out = out.response;
+        return out as T;
       } catch (err) {
         if (err instanceof WorldError) throw err;
         // Network-level failure: reconnect and retry.
