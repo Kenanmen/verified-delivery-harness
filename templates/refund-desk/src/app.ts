@@ -141,9 +141,16 @@ function returningFrom(text: string, order: OrderFacts): TicketFacts["returning"
       .some((w) => new RegExp(`\\b${w}s?\\b`).test(lower));
   let lines = order.lines.filter((l) => mentions(l.name));
   if (lines.length === 0) lines = order.lines;
+  // "Keeping the pot" / "I'll keep the lid": that part is NOT being returned.
+  const kept = (name: string) =>
+    name
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3)
+      .some((w) => new RegExp(`\\bkeep(?:ing|s)?\\s+(?:the\\s+|my\\s+|its\\s+)?(?:\\w+\\s+)?${w}s?\\b`).test(lower));
   return lines.map((l) => {
     if (!l.kitParts) return { lineId: l.lineId };
-    const parts = l.kitParts.filter((p) => mentions(p.name));
+    const parts = l.kitParts.filter((p) => mentions(p.name) && !kept(p.name));
     const onlyParts = parts.length > 0 && parts.length < l.kitParts.length && /\bonly\b|\bjust\b|\bthe (\w+ )?(pan|pot|lid|part)/.test(lower);
     return onlyParts || (parts.length > 0 && parts.length < l.kitParts.length)
       ? { lineId: l.lineId, partIds: parts.map((p) => p.partId) }
@@ -329,6 +336,9 @@ export function createApp(opts: AppOptions) {
   // Reads everything a decision needs and decides. Makes no change in the world.
   async function gather(d: Delivery, ticketId: string) {
     const t = await world.call<any>(T.getTicket(), { ticket_id: ticketId });
+    // Never decide without the customer's words: a failed read is an error, so the
+    // delivery is not recorded and the next delivery tries again.
+    if (!t || t.error || (!t.text && !t.ticket)) throw new Error(`Could not read ticket ${ticketId}: ${t?.error ?? "no data"}`);
     if (t?.merged_into) return { merged: String(t.merged_into) } as const;
     const text: string = String(t?.text || t?.ticket?.text || t?.ticket?.body || "");
     const tk = t?.ticket ?? {};
@@ -349,6 +359,9 @@ export function createApp(opts: AppOptions) {
     }
     const today = dateIn(d.virtual_now, timeZone);
     const order = rawOrder ? mapOrder(rawOrder, timeZone) : null;
+    // Store credit belongs to the person who wrote in: for a gift (R8) that is the
+    // recipient on the ticket, not the buyer on the order.
+    if (order && customer) order.customerId = customer;
     const facts = readTicket(text, order ? returningFrom(text, order) : []);
 
     let returnsCount = 0;
@@ -422,6 +435,7 @@ export function createApp(opts: AppOptions) {
     }
     await writeJson(file, { ...p, status: "rejected" });
     await note(p.ticketId, "approval-rejected", `Approval ${approvalId} was rejected by ${data.by ?? "the approver"}; passing to a person.`);
+    await reply(p.ticketId, "approval-rejected", "We weren't able to approve this refund. A member of our team will look at your return personally and get back to you.");
     await setStatus(p.ticketId, "with_person");
     return `Approval ${approvalId} rejected; ticket handed to a person`;
   }

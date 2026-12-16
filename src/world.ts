@@ -90,10 +90,20 @@ export class WorldClient {
           }
           throw err;
         }
-        await this.log({ tool, args, attempt, ms: Date.now() - started, ok: true });
         // Inside the envelope, service tools answer {"replayed", "response": {...}, "status", "tool"}.
         let out: any = enveloped ? data.data : data;
         if (out && typeof out === "object" && "response" in out && ("tool" in out || "replayed" in out || "status" in out)) out = out.response;
+        // A service can answer "ok" with an error inside, e.g. {"error":"service_unavailable","status":503}.
+        if (out && typeof out === "object" && out.error && (Number(out.status) >= 500 || TEMPORARY.test(String(out.error)))) {
+          await this.log({ tool, args, attempt, ms: Date.now() - started, ok: false, error: `inner ${out.status} ${out.error}` });
+          lastError = new WorldError(tool, String(out.error), `status ${out.status}`);
+          if (attempt < retries) {
+            await sleep(backoff(attempt));
+            continue;
+          }
+          throw lastError;
+        }
+        await this.log({ tool, args, attempt, ms: Date.now() - started, ok: true });
         return out as T;
       } catch (err) {
         if (err instanceof WorldError) throw err;
