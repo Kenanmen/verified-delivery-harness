@@ -67,6 +67,14 @@ const BY_ROLE: { match: RegExp; questions: string[] }[] = [
   },
 ];
 
+// For people whose role matches none of the lists above.
+const GENERAL_QUESTIONS = [
+  "What should the software do for you, and how will you judge whether it works?",
+  "Which rules, limits, fees, deadlines or approvals must the software always follow? Please give the exact numbers.",
+  "Which cases must always go to a person instead of the software?",
+  "Which systems should the software use, and is there anything it must never do?",
+];
+
 export async function discover(args: {
   world: WorldClient;
   records: Records;
@@ -89,7 +97,10 @@ export async function discover(args: {
   for (const p of people) {
     for (const q of (p.suggested_questions ?? []).slice(0, 3)) plan.push({ persona_id: p.id, question: q });
     const role = `${p.role ?? ""} ${p.display_name ?? ""}`;
-    for (const group of BY_ROLE) if (group.match.test(role)) for (const q of group.questions) plan.push({ persona_id: p.id, question: q });
+    const groups = BY_ROLE.filter((g) => g.match.test(role));
+    for (const group of groups) for (const q of group.questions) plan.push({ persona_id: p.id, question: q });
+    // A role we don't recognise still gets asked the essentials.
+    if (groups.length === 0) for (const q of GENERAL_QUESTIONS) plan.push({ persona_id: p.id, question: q });
   }
   const unique = plan.filter((q, i) => plan.findIndex((x) => x.persona_id === q.persona_id && x.question === q.question) === i);
 

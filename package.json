@@ -14,7 +14,8 @@
     "gate": "tsx checks/refund-desk/run.ts",
     "e2e": "tsx scripts/e2e.ts",
     "start": "tsx --env-file-if-exists=.env src/index.ts",
-    "relay-key": "node scripts/set-relay-key.mjs"
+    "relay-key": "node scripts/set-relay-key.mjs",
+    "check:github": "tsx --env-file-if-exists=.env scripts/check-github.ts"
   },
   "keywords": [],
   "author": "",
