@@ -58,7 +58,7 @@ export class WorldClient {
 
   // Calls a world tool and returns its result as data. Retries temporary failures.
   async call<T = any>(tool: string, args: Record<string, unknown>, opts: { retries?: number } = {}): Promise<T> {
-    const retries = opts.retries ?? 5;
+    const retries = opts.retries ?? 8;
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const started = Date.now();
@@ -133,4 +133,5 @@ export class WorldClient {
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const backoff = (attempt: number) => Math.min(250 * 2 ** attempt, 4000);
+// About 35 s of retries in all: enough to ride out a help-desk outage inside a 60-120 s delivery.
+const backoff = (attempt: number) => Math.min(250 * 2 ** attempt, 8000);

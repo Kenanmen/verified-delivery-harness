@@ -278,7 +278,9 @@ export function createApp(opts: AppOptions) {
     }
     if (d.kind === "replacement_first") {
       try {
-        await world.call(T.replacement(), { order_id: order.orderId, line_id: firstLine, idempotency_key: `${ticketId}:replacement:${firstLine}` });
+        const rep = await world.call<any>(T.replacement(), { order_id: order.orderId, line_id: firstLine, idempotency_key: `${ticketId}:replacement:${firstLine}` });
+        // The payments service answers {"error":"out_of_stock"} instead of failing.
+        if (rep?.error || rep?.ok === false) throw new Error(String(rep.error ?? rep.code ?? "replacement_failed"));
         await label(ticketId, order, firstLine, true);
         await reply(ticketId, "decision", `We're sending you a replacement, with a free return label for the original. This follows our returns policy ${clauseText(d.clauses)}.`);
         await setStatus(ticketId, "solved");

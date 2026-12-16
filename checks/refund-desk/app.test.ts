@@ -103,5 +103,20 @@ const before = fw.money.length;
 const again = await deliver("T1", "r-T1-new-id");
 check("Re-delivery: same decision, no new money", fw.money.length === before && again.summary === results.T1.summary);
 
+// TK-115 / TK-130: a defect whose replacement is out of stock gets a full refund (R3),
+// and the customer is never told a replacement is coming.
+{
+  const fw2 = createFakeWorld({
+    orders: [order("HT-15", "c15", "2026-07-20", [line("L1", "Approach shoes", 14000), ship(0)])],
+    tickets: { T15: { customer_id: "c15", text: "The sole of my approach shoes split along the side after normal hiking." } },
+    outOfStock: ["L1"],
+  });
+  const app2 = createApp({ version: "1.0.0", policy: POLICY_V1, world: fw2.world, stateDir: await mkdtemp(path.join(tmpdir(), "desk2-")) });
+  const r = await app2.handle({ request_id: "r-T15", kind: "ticket.created", virtual_now: "2026-12-14T15:00:00Z", payload: { ticket_id: "T15", order_id: "HT-15" } });
+  const refunded = fw2.money.filter((m) => m.order_id === "HT-15" && m.tool === "payments_refund_line").reduce((a, m) => a + m.amount, 0);
+  const said = JSON.stringify((fw2 as any).replies ?? "");
+  check("Out of stock replacement -> full refund $140 (R3)", refunded === 14000 && !/sending you a replacement/.test(said), `${refunded} ${r.summary}`);
+}
+
 console.log(failures === 0 ? "\nAll app checks passed." : `\n${failures} app check(s) FAILED.`);
 process.exit(failures === 0 ? 0 : 1);

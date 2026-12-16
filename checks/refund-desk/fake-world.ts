@@ -82,7 +82,7 @@ export function createFakeWorld(opts: { orders: FakeOrder[]; tickets: Record<str
           });
         case "payments_replacement":
           return idem(a.idempotency_key, () => {
-            if (opts.outOfStock?.includes(a.line_id)) throw new Error("out_of_stock");
+            if (opts.outOfStock?.includes(a.line_id)) return { error: "out_of_stock", sku: String(a.line_id) }; // the real world answers, it does not throw
             return { ok: true };
           });
         case "payments_label":
