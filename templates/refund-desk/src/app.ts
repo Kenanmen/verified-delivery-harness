@@ -185,10 +185,18 @@ export function createApp(opts: AppOptions) {
     await world.call(T.reply(), { ticket_id: ticketId, text: sign(text), idempotency_key: `${ticketId}:reply:${key}` });
   }
   async function note(ticketId: string, key: string, text: string) {
-    await world.call(T.note(), { ticket_id: ticketId, text, idempotency_key: `${ticketId}:note:${key}` });
+    try {
+      await world.call(T.note(), { ticket_id: ticketId, text, idempotency_key: `${ticketId}:note:${key}` });
+    } catch (err) {
+      await log({ ticketId, note_failed: String(err) });
+    }
   }
   async function setStatus(ticketId: string, status: string) {
-    await world.call(T.setStatus(), { ticket_id: ticketId, status, idempotency_key: `${ticketId}:status:${status}` });
+    try {
+      await world.call(T.setStatus(), { ticket_id: ticketId, status, idempotency_key: `${ticketId}:status:${status}` });
+    } catch (err) {
+      await log({ ticketId, status_failed: status, error: String(err) });
+    }
   }
 
   // Money actions. Idempotency keys come from the ticket and line, so a retry,

@@ -51,7 +51,7 @@ export class WorldClient {
     return this.connecting;
   }
 
-  async listTools(): Promise<unknown[]> {
+  async listTools(): Promise<{ name: string; inputSchema?: unknown }[]> {
     const client = await this.connected();
     return (await client.listTools()).tools;
   }
@@ -74,9 +74,13 @@ export class WorldClient {
             data = { text };
           }
         }
-        if (res.isError) {
-          const code = (data && (data.code ?? data.error)) || "tool_error";
-          const message = (data && (data.message ?? data.text)) || text || "error";
+        // Sim Hours wraps every answer: {"ok": bool, "data": ..., "error": {code, message} | null}
+        const enveloped = data && typeof data === "object" && "ok" in data && ("data" in data || "error" in data);
+        const failed = res.isError || (enveloped && data.ok === false);
+        if (failed) {
+          const e = enveloped ? data.error : data;
+          const code = (e && typeof e === "object" ? e.code : e) || "tool_error";
+          const message = (e && typeof e === "object" ? e.message : null) || text || "error";
           const err = new WorldError(tool, String(code), String(message));
           await this.log({ tool, args, attempt, ms: Date.now() - started, ok: false, error: err.message });
           if (TEMPORARY.test(`${code} ${message}`) && attempt < retries) {
@@ -87,7 +91,7 @@ export class WorldClient {
           throw err;
         }
         await this.log({ tool, args, attempt, ms: Date.now() - started, ok: true });
-        return data as T;
+        return (enveloped ? data.data : data) as T;
       } catch (err) {
         if (err instanceof WorldError) throw err;
         // Network-level failure: reconnect and retry.

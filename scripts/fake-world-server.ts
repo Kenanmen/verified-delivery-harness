@@ -30,11 +30,14 @@ export function startFakeWorld(port: number, data: { orders: FakeOrder[]; ticket
     const reg = (name: string, fn: (a: any) => Promise<any> | any) =>
       server.registerTool(name, { description: name, inputSchema: any }, async (a: any) => {
         calls.push({ tool: name, args: a });
+        // Same envelope as the real Sim Hours: {"ok", "data", "error", "grade"}
         try {
           const r = await fn(a);
-          return { content: [{ type: "text" as const, text: JSON.stringify(r ?? {}) }] };
+          return { content: [{ type: "text" as const, text: JSON.stringify({ ok: true, data: r ?? {}, error: null, grade: null }) }] };
         } catch (e) {
-          return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ code: String(e instanceof Error ? e.message : e), message: String(e) }) }] };
+          const msg = String(e instanceof Error ? e.message : e);
+          const code = msg.match(/\b(out_of_stock|exceeds_remaining|not_found|invalid_args)\b/)?.[1] ?? (msg.includes("503") ? "unavailable" : "tool_error");
+          return { isError: true, content: [{ type: "text" as const, text: JSON.stringify({ ok: false, data: null, error: { code, message: msg }, grade: null }) }] };
         }
       });
     reg("view", () => ({ brief: "Halden Trail returns desk", people: PEOPLE, virtual_now: "2026-12-14T13:00:00Z", phase: "order" }));

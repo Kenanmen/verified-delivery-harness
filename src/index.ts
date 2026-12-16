@@ -69,10 +69,10 @@ async function routeWebhook(productId: string | null, ev: WebhookEvent) {
   return app.handleWebhook({ webhookId: ev.webhookId, envelope: ev.envelope });
 }
 
-// Fallback for lost approval webhooks: check pending approvals every 20 s.
+// Fallback for lost or misread approval webhooks: check pending approvals every 10 s.
 setInterval(() => {
   for (const app of deployments.allLive()) app.pollPendingApprovals?.().catch((e) => console.warn("approval poll:", e));
-}, 20_000).unref();
+}, 10_000).unref();
 
 // ---------- Relay transport ----------
 if (relayKey) {

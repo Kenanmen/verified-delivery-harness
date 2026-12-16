@@ -40,11 +40,12 @@ function callOf(item: Item): { name: string | null; args: Record<string, unknown
 }
 
 function webhookOf(item: Item): WebhookEvent {
-  const body = item.body ?? item.payload ?? item.webhook ?? item.event ?? item.data ?? {};
+  // Call items carry "tool" and "args"; a webhook item may carry its envelope the same way.
+  const body = item.args?.envelope ?? item.args?.body ?? (item.args?.type ? item.args : null) ?? item.body ?? item.payload ?? item.webhook ?? item.event ?? item.data ?? {};
   const envelope = typeof body === "string" ? JSON.parse(body) : body;
   const headers = item.headers ?? {};
   return {
-    webhookId: String(item.webhook_id ?? headers["webhook-id"] ?? envelope.webhook_id ?? item.message_id),
+    webhookId: String(item.webhook_id ?? item.args?.webhook_id ?? headers["webhook-id"] ?? envelope.webhook_id ?? item.message_id),
     runId: item.run_id ?? envelope.run_id ?? null,
     envelope: { type: envelope.type, timestamp: envelope.timestamp, data: envelope.data ?? {} },
   };

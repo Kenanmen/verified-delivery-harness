@@ -72,7 +72,14 @@ export class TrafficChannel {
     }
 
     // The app handled it: save this as THE result for this request_id.
-    const outcome = await live.handle(input);
+    let outcome: Awaited<ReturnType<LiveVersion["handle"]>>;
+    try {
+      outcome = await live.handle(input);
+    } catch (err) {
+      // An unexpected error: answer in time, but don't save it, so a retry runs again.
+      // (Money calls carry idempotency keys, so a retry can't pay twice.)
+      return { request_id: input.request_id, status: "rejected", served_by_version: live.version, summary: `Error: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500) };
+    }
     return this.store.saveFirstResult({
       request_id: input.request_id,
       served_by_version: live.version,

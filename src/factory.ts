@@ -87,7 +87,9 @@ export class Factory {
   // A running app for one version, talking to the live services with the app token.
   private async appFor(order: OrderRecord, mold: Mold, version: string, mod: any): Promise<AppInstance> {
     const world = new WorldClient(order.world.mcp_url, order.world.app_token, path.join(this.d.records.dir, "world-calls.jsonl"), `app:${order.product_id}@${version}`);
-    const names = await world.listTools().then((ts) => new Set((ts as { name: string }[]).map((t) => t.name))).catch(() => undefined);
+    const tools = await world.listTools().catch(() => [] as { name: string; inputSchema?: unknown }[]);
+    const names = tools.length ? new Set(tools.map((t) => t.name)) : undefined;
+    await this.d.records.event({ type: "world_tools", token: "app", product_id: order.product_id, version, tools: tools.map((t) => ({ name: t.name, input: t.inputSchema })) });
     const app = mod.createApp({
       version,
       policy: mold.policy,
@@ -141,6 +143,9 @@ export class Factory {
     }
     const version = "1.0.0";
     const dir = this.productDir(order.product_id);
+
+    const factoryTools = await world.listTools().catch(() => []);
+    await this.d.records.event({ type: "world_tools", token: "factory", product_id: order.product_id, tools: factoryTools.map((t) => ({ name: t.name, input: t.inputSchema })) });
 
     await this.set(order.order_id, "discovering", "analyse", "Asking the client's people.");
     const found = await stage(this.d.records, base, "discover", "fixed-questions", async () => {
