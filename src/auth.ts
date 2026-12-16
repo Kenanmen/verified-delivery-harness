@@ -1,27 +1,40 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// Checks that a request really came from Sim Hours and is fresh (Factory contract v1):
-//   Authorization: Bearer <registration secret>
-//   X-SimHours-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">
+// Verifies that an HTTPS call came from Sim Hours and is fresh, per the
+// Factory contract v1 guide (Standard Webhooks):
+//   webhook-id:        unique id of this message (a retry re-sends the same id)
+//   webhook-timestamp: unix seconds when it was sent
+//   webhook-signature: "v1,<base64 HMAC-SHA256 of '{id}.{timestamp}.{raw body}'>"
+//                      (may hold several space-separated signatures)
+// The key is the whsec_ secret: the part after "whsec_", base64-decoded.
+// Over the Relay transport nothing is signed; this is for HTTPS only.
 
-export type VerifyResult = { ok: true } | { ok: false; reason: string };
+export type VerifyResult = { ok: true; webhookId: string } | { ok: false; reason: string };
 
 export interface VerifyInput {
-  authorization: string | undefined;
-  signature: string | undefined;
+  webhookId: string | undefined;
+  webhookTimestamp: string | undefined;
+  webhookSignature: string | undefined;
   rawBody: Buffer;
-  secret: string;
+  secret: string; // "whsec_..."
   nowSeconds: number;
-  toleranceSeconds: number;
+  toleranceSeconds: number; // the guide: reject timestamps more than 5 minutes off
 }
 
-// Computes the signature exactly as Sim Hours does.
-export function signBody(secret: string, t: number, rawBody: Buffer | string): string {
-  return createHmac("sha256", secret).update(`${t}.`).update(rawBody).digest("hex");
+function keyFrom(secret: string): Buffer {
+  return Buffer.from(secret.startsWith("whsec_") ? secret.slice("whsec_".length) : secret, "base64");
 }
 
-// Compares two strings in constant time, so an attacker can't guess
-// the right value one character at a time by measuring response times.
+// Computes the signature exactly as Sim Hours does (also used by our test client).
+export function signMessage(secret: string, webhookId: string, timestamp: number, rawBody: Buffer | string): string {
+  const sig = createHmac("sha256", keyFrom(secret))
+    .update(`${webhookId}.${timestamp}.`)
+    .update(rawBody)
+    .digest("base64");
+  return `v1,${sig}`;
+}
+
+// Compares in constant time, so response timing can't reveal the right value.
 function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
@@ -29,38 +42,24 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 export function verifySimHoursRequest(input: VerifyInput): VerifyResult {
-  // 1. The shared secret.
-  if (!input.authorization || !safeEqual(input.authorization, `Bearer ${input.secret}`)) {
-    return { ok: false, reason: "missing or wrong bearer secret" };
+  const { webhookId, webhookTimestamp, webhookSignature } = input;
+  if (!webhookId || !webhookTimestamp || !webhookSignature) {
+    return { ok: false, reason: "missing webhook-id, webhook-timestamp or webhook-signature" };
   }
+  if (!/^\d+$/.test(webhookTimestamp)) return { ok: false, reason: "malformed webhook-timestamp" };
 
-  // 2. The signature header: "t=<seconds>,v1=<hex>".
-  if (!input.signature) {
-    return { ok: false, reason: "missing X-SimHours-Signature" };
-  }
-  const parts = new Map(
-    input.signature.split(",").map((part) => {
-      const i = part.indexOf("=");
-      return [part.slice(0, i).trim(), part.slice(i + 1).trim()] as const;
-    }),
-  );
-  const tText = parts.get("t");
-  const v1 = parts.get("v1");
-  if (!tText || !/^\d+$/.test(tText) || !v1) {
-    return { ok: false, reason: "malformed X-SimHours-Signature" };
-  }
-
-  // 3. Freshness: reject old (replayed) or far-future timestamps.
-  const t = Number(tText);
+  const t = Number(webhookTimestamp);
   if (Math.abs(input.nowSeconds - t) > input.toleranceSeconds) {
     return { ok: false, reason: `timestamp outside ${input.toleranceSeconds}s window` };
   }
 
-  // 4. The body was signed with the secret and not changed on the way.
-  const expected = signBody(input.secret, t, input.rawBody);
-  if (!safeEqual(v1, expected)) {
-    return { ok: false, reason: "signature mismatch" };
-  }
+  const expected = signMessage(input.secret, webhookId, t, input.rawBody);
+  const matches = webhookSignature
+    .split(" ")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .some((candidate) => safeEqual(candidate, expected));
+  if (!matches) return { ok: false, reason: "signature mismatch" };
 
-  return { ok: true };
+  return { ok: true, webhookId };
 }

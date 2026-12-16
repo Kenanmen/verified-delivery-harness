@@ -1,91 +1,110 @@
+import path from "node:path";
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/server";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { verifySimHoursRequest } from "./auth.js";
-import { OrderStore } from "./orders.js";
-import { registerTools, type HarnessInfo } from "./tools.js";
 import { DeliveryStore } from "./deliveries.js";
-import { TrafficChannel } from "./traffic.js";
+import { Deployments } from "./deploy.js";
+import { Factory } from "./factory.js";
+import { GitHubApp, githubConfigFromEnv } from "./github.js";
+import { createHandlers, type HarnessInfo } from "./handlers.js";
+import { OrderStore } from "./orders.js";
+import { Records } from "./records.js";
+import { startRelay, type WebhookEvent } from "./relay.js";
 import { HarnessRouter } from "./router.js";
+import { registerTools } from "./tools.js";
+import { TrafficChannel } from "./traffic.js";
 
-// The sandbox tells us which port to use through $PORT.
-// On your Mac we fall back to 3000.
-const port = Number(process.env.PORT ?? 3000);
+// ---------- configuration (all from the environment; no secrets in code) ----------
+const port = Number(process.env.PORT ?? 3000); // the sandbox sets $PORT
+const signingSecret = process.env.SIMHOURS_SIGNING_SECRET; // whsec_... (HTTPS transport)
+const relayKey = process.env.SIMHOURS_RELAY_KEY; // swrelay.v1... (Relay transport)
+const relayUrl = process.env.SIMHOURS_RELAY_URL ?? "https://simhours.10academy.org/api/mcp/relay";
+const publicUrl = process.env.PUBLIC_URL ?? null; // HTTPS transport: our public https address
+const toleranceSeconds = Number(process.env.SIMHOURS_SIGNATURE_TOLERANCE_SECONDS ?? 300); // guide: 5 minutes
+const dataDir = path.resolve(process.env.HARNESS_DATA_DIR ?? process.env.SIMHOURS_WORKDIR ?? "./data");
+const harnessRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 
-// The registration secret Sim Hours shows once when the harness is registered.
-const secret = process.env.SIMHOURS_REGISTRATION_SECRET;
-if (!secret) {
-  console.error("SIMHOURS_REGISTRATION_SECRET is not set. Refusing to start.");
+if (!signingSecret && !relayKey) {
+  console.error("Set SIMHOURS_RELAY_KEY (Relay transport) or SIMHOURS_SIGNING_SECRET (HTTPS transport). Refusing to start.");
   process.exit(1);
 }
 
-// How old a signed request may be. OUR DEFAULT: the brief does not state a value.
-const toleranceSeconds = Number(process.env.SIMHOURS_SIGNATURE_TOLERANCE_SECONDS ?? 300);
-
-// Where the harness keeps its working files. These include world tokens: never commit them.
-const dataDir = process.env.HARNESS_DATA_DIR ?? "./data";
+// ---------- the harness ----------
 const orders = new OrderStore(dataDir);
 await orders.init();
-const deliveries = new DeliveryStore(dataDir);
-await deliveries.init();
-const traffic = new TrafficChannel(deliveries, new HarnessRouter(orders));
+const deliveryStore = new DeliveryStore(dataDir);
+await deliveryStore.init();
+const records = new Records(path.join(dataDir, "records"));
+const deployments = new Deployments(dataDir);
+const ghConfig = githubConfigFromEnv();
+const github = ghConfig ? new GitHubApp(ghConfig) : null;
+const factory = new Factory({
+  harnessRoot, dataDir, orders, records, deployments, github,
+  transport: relayKey ? "relay" : "https",
+  publicUrl,
+});
+const traffic = new TrafficChannel(deliveryStore, new HarnessRouter(orders, deployments));
 
-// What `describe` reports about this harness (Factory contract v1).
 const HARNESS_INFO: HarnessInfo = {
   contract_version: "1",
   name: "verified-delivery-harness",
-  version: "0.1.0",
+  version: "0.2.0",
   repo_url: process.env.HARNESS_REPO_URL ?? "",
-  harnesses: [], // coding harnesses: filled in once we register them
-  models: [], // models: filled in once we route stages to them
+  harnesses: ["fixed-questions", "template-builder", "fixed-checks"], // interim: no coding agent yet
+  models: [], // interim: no model is used anywhere
 };
+const handlers = createHandlers({ info: HARNESS_INFO, orders, traffic, onNewOrder: (id) => factory.start(id) });
 
-// Background work on a new order. Placeholder until discovery is built:
-// it only logs, and the order stays "queued".
-function onNewOrder(orderId: string): void {
-  console.log(`New order queued: ${orderId} (background work not built yet)`);
+const restored = await factory.restore();
+if (restored.length) console.log(`Restored live versions: ${restored.join(", ")}`);
+
+// Webhooks (approval.decided, refund.settled) go to the product's live version.
+async function routeWebhook(productId: string | null, ev: WebhookEvent) {
+  let pid = productId;
+  if (!pid && ev.runId) pid = (await orders.all()).find((o) => o.kind === "new_product" && o.run_id === ev.runId)?.product_id ?? null;
+  const app = pid ? deployments.liveApp(pid) : deployments.allLive()[0] ?? null;
+  await records.event({ type: "webhook", product_id: pid, webhook_id: ev.webhookId, event: ev.envelope.type, routed: !!app });
+  if (!app) return { received: true, note: "no live product for this webhook" };
+  return app.handleWebhook({ webhookId: ev.webhookId, envelope: ev.envelope });
 }
 
-// Layer 3: the MCP server and its tools.
-function createMcpServer(): McpServer {
-  const server = new McpServer({
-    name: HARNESS_INFO.name,
-    version: HARNESS_INFO.version,
-  });
-  registerTools(server, { info: HARNESS_INFO, orders, traffic, onNewOrder });
-  return server;
+// Fallback for lost approval webhooks: check pending approvals every 20 s.
+setInterval(() => {
+  for (const app of deployments.allLive()) app.pollPendingApprovals?.().catch((e) => console.warn("approval poll:", e));
+}, 20_000).unref();
+
+// ---------- Relay transport ----------
+if (relayKey) {
+  startRelay({ url: relayUrl, key: relayKey, handlers, dataDir, onWebhook: (ev) => routeWebhook(null, ev) });
 }
 
-// Layer 1: the HTTP server.
+// ---------- HTTPS transport (and /health for any setup) ----------
 const app = express();
-
 app.get("/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.post(
-  "/mcp",
-  // Keep the body as RAW BYTES: the signature covers the exact bytes Sim Hours sent.
-  express.raw({ type: "*/*", limit: "5mb" }),
-  async (req, res) => {
-    const rawBody: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+const verify = (req: express.Request, rawBody: Buffer, secret: string) =>
+  verifySimHoursRequest({
+    webhookId: req.get("webhook-id"),
+    webhookTimestamp: req.get("webhook-timestamp"),
+    webhookSignature: req.get("webhook-signature"),
+    rawBody,
+    secret,
+    nowSeconds: Math.floor(Date.now() / 1000),
+    toleranceSeconds,
+  });
 
-    // The security gate: nothing reaches MCP unless it came from Sim Hours.
-    const check = verifySimHoursRequest({
-      authorization: req.get("authorization"),
-      signature: req.get("x-simhours-signature"),
-      rawBody,
-      secret,
-      nowSeconds: Math.floor(Date.now() / 1000),
-      toleranceSeconds,
-    });
+if (signingSecret) {
+  app.post("/mcp", express.raw({ type: "*/*", limit: "5mb" }), async (req, res) => {
+    const rawBody: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const check = verify(req, rawBody, signingSecret);
     if (!check.ok) {
       console.warn(`Rejected /mcp call: ${check.reason}`);
       res.status(401).json({ error: "unauthorized" });
       return;
     }
-
-    // Only now parse the JSON, from the same bytes we verified.
     let body: unknown;
     try {
       body = JSON.parse(rawBody.toString("utf8"));
@@ -93,26 +112,42 @@ app.post(
       res.status(400).json({ error: "body is not valid JSON" });
       return;
     }
-
-    // Layer 2: each MCP request gets a fresh server + transport (stateless mode).
-    const server = createMcpServer();
-    const transport = new NodeStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-    });
+    const server = new McpServer({ name: HARNESS_INFO.name, version: HARNESS_INFO.version });
+    registerTools(server, handlers);
+    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       transport.close();
       server.close();
     });
     await server.connect(transport);
     await transport.handleRequest(req, res, body);
-  },
-);
+  });
+
+  // Outbound webhooks from the world, signed with that run's world.webhook_secret.
+  app.post("/webhooks/:productId", express.raw({ type: "*/*", limit: "1mb" }), async (req, res) => {
+    const productId = String(req.params.productId);
+    const rawBody: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const order = await orders.findProductOrder(productId);
+    const secret = order?.world.webhook_secret as string | undefined;
+    if (!order || !secret) {
+      res.status(404).json({ error: "unknown product" });
+      return;
+    }
+    const check = verify(req, rawBody, secret);
+    if (!check.ok) {
+      res.status(401).json({ error: "unauthorized" });
+      return;
+    }
+    const envelope = JSON.parse(rawBody.toString("utf8"));
+    const result = await routeWebhook(productId, { webhookId: check.webhookId, runId: order.run_id, envelope: { type: envelope.type, timestamp: envelope.timestamp, data: envelope.data ?? {} } });
+    res.json(result ?? { received: true });
+  });
+}
 
 app.listen(port, (error) => {
-  // Express 5 passes startup errors (e.g. port already in use) to this callback.
   if (error) {
     console.error(`Front door FAILED to start on port ${port}:`, error);
     process.exit(1);
   }
-  console.log(`Front door listening on http://localhost:${port}`);
+  console.log(`Front door listening on http://localhost:${port} (${relayKey ? "relay" : "https"} transport)`);
 });

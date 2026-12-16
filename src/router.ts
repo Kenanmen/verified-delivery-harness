@@ -1,10 +1,13 @@
+import type { Deployments } from "./deploy.js";
 import type { OrderStore } from "./orders.js";
 import type { LiveVersion, Router } from "./traffic.js";
 
-// Finds where a product's deliveries should go.
-// Deployment is not built yet, so no product has a live version: liveVersion returns null.
+// Finds where a product's deliveries should go: its live version.
 export class HarnessRouter implements Router {
-  constructor(private readonly orders: OrderStore) {}
+  constructor(
+    private readonly orders: OrderStore,
+    private readonly deployments: Deployments,
+  ) {}
 
   async knowsProduct(productId: string): Promise<boolean> {
     return (await this.orders.findProductOrder(productId)) !== null;
@@ -14,7 +17,7 @@ export class HarnessRouter implements Router {
     return (await this.orders.findProductOrder(productId))?.run_id ?? null;
   }
 
-  liveVersion(_productId: string): LiveVersion | null {
-    return null; // filled in when deployment exists
+  liveVersion(productId: string): LiveVersion | null {
+    return this.deployments.liveVersion(productId);
   }
 }

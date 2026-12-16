@@ -1,6 +1,6 @@
 {
   "name": "verified-delivery-harness",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "description": "",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
@@ -10,13 +10,17 @@
     "check:orders": "tsx --env-file-if-exists=.env scripts/check-orders.ts",
     "check:deliver": "tsx --env-file-if-exists=.env scripts/check-deliver.ts",
     "check:traffic": "tsx scripts/check-traffic.ts",
-    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic"
+    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic",
+    "gate": "tsx checks/refund-desk/run.ts",
+    "e2e": "tsx scripts/e2e.ts",
+    "start": "tsx --env-file-if-exists=.env src/index.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
     "@modelcontextprotocol/express": "^2.0.2",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
@@ -24,7 +28,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.5.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
     "tsx": "^4.23.16",

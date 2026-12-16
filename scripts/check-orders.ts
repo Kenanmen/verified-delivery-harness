@@ -58,7 +58,7 @@ check("2 orders created on disk (not 7)", (await countOrderFiles()) - filesBefor
 // 4. order_status for a known order.
 const status = await call("order_status", { order_id: orderId });
 check("order_status answered within 5 s", status.ms < 5_000, `${status.ms} ms`);
-check("order_status state is queued", status.data?.state === "queued", String(status.data?.state));
+check("order_status gives a contract state", ["queued", "discovering", "building", "testing", "deploying", "live", "failed"].includes(String(status.data?.state)), String(status.data?.state));
 
 // 5. order_status for an unknown order is an error.
 const unknown = await call("order_status", { order_id: "no-such-order" });

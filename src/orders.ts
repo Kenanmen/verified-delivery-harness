@@ -25,7 +25,11 @@ export interface OrderRecord {
     mcp_url: string;
     factory_token: string;
     app_token: string;
-    expires_at: string | number;
+    expires_at?: string | number;
+    webhook_secret?: string;
+    inbound_url?: string;
+    inbound_secret?: string;
+    [key: string]: unknown;
   };
   virtual_now: string | number;
   model_gateway?: unknown;
@@ -34,7 +38,7 @@ export interface OrderRecord {
   state: OrderState;
   stage: string | null;
   note: string;
-  release: unknown | null;
+  release: string | null; // the live version, e.g. "1.0.0"
 }
 
 export class OrderStore {
