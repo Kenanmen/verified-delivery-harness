@@ -98,14 +98,23 @@ export function fakeWorld(fixtures: Record<string, unknown>, tools: { name: stri
         if (k) done.set(k, out);
         return out;
       }
-      throw new Error(`${tool}: not_found`);
+      // A read the check gave no data for: an empty answer (the check did not care about it).
+      return {};
     },
   };
 }
 
+// Idempotency keys are made by the frame, not by the rules: never part of an expectation.
+const noKey = (a?: Record<string, unknown>) => {
+  if (!a) return a;
+  const { idempotency_key: _k, ...rest } = a;
+  return Object.keys(rest).length ? rest : undefined;
+};
+
 function compare(exp: Expect | undefined, status: string | null, calls: { tool: string; args: Record<string, any> }[]): string[] {
   const f: string[] = [];
   if (!exp) return f;
+  exp = { ...exp, calls: exp.calls?.map((c) => ({ ...c, args: noKey(c.args) })), no_calls: exp.no_calls?.map((c) => ({ ...c, args: noKey(c.args) })) };
   if (exp.status && status !== null && status.toLowerCase() !== exp.status.toLowerCase()) f.push(`status was "${status}", expected "${exp.status}"`);
   for (const c of exp.calls ?? []) {
     const hit = calls.some((x) => x.tool === c.tool && (!c.args || matches(c.args, x.args)));

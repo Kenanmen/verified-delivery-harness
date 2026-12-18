@@ -8,7 +8,7 @@ import { extractJson, type Models } from "./models.js";
 import type { Mold } from "./mold.js";
 import type { Check } from "../checks/gate/runner.js";
 
-const SYSTEM = `You are an independent reviewer in a software factory. You judge whether acceptance checks follow from the client's rules. You are strict and fair: a check is wrong only if what it expects contradicts the rules, demands something the rules do not require, or uses data that cannot be right. Missing detail is not wrong. Answer only with JSON.`;
+const SYSTEM = `You are an independent reviewer in a software factory. You judge whether acceptance checks follow from the client's rules. You are strict and fair: a check is wrong only if what it expects contradicts the rules, demands something the rules do not require, or uses data that cannot be right. Demanding exact wording the rules do not fix, a particular read call, or an idempotency key value is demanding something the rules do not require. Missing detail is not wrong. Answer only with JSON.`;
 
 const rulesFor = (mold: Mold, ids: string[]) =>
   mold.rules.filter((r) => ids.includes(r.id)).map((r) => `${r.id}: ${r.text}`).join("\n") || "(no rule ids given)";

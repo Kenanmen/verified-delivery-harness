@@ -39,7 +39,7 @@ const RULES_FOR_CODE = `How logic.ts must work:
 export function extractCode(text: string): string {
   const blocks = [...text.matchAll(/```(?:ts|typescript|js|javascript)?\s*\n([\s\S]*?)```/gi)].map((m) => m[1]);
   const code = blocks.sort((a, b) => b.length - a.length)[0] ?? text;
-  if (!/export\s+(async\s+)?function\s+handle|export\s+const\s+handle/.test(code)) throw new Error("the builder's answer has no exported handle function");
+  if (!/export\s+(async\s+)?function\s+handle\b|export\s+(const|let)\s+handle\b|export\s*\{[^}]*\bhandle\b/.test(code)) throw new Error("the builder's answer has no exported handle function");
   return code.trim() + "\n";
 }
 
@@ -126,7 +126,15 @@ export async function buildWithGate(args: {
     const r = await args.models.chat({ role: "builder", label, maxTokens: 16000, timeoutMs: 240000, messages }); // a whole module takes a while
     tokens += r.tokens_in + r.tokens_out;
     model = `${r.provider}:${r.model}`;
-    return extractCode(r.text);
+    try {
+      return extractCode(r.text);
+    } catch (err) {
+      // An unusable answer (cut off, or the code not in a block): ask once more, saying why.
+      await args.record({ type: "builder_unusable_answer", label, error: String(err).slice(0, 200), answer_start: r.text.slice(0, 300) });
+      const again = await args.models.chat({ role: "builder", label: `${label} (again)`, maxTokens: 16000, timeoutMs: 240000, messages: [...messages, { role: "assistant", content: r.text.slice(0, 4000) }, { role: "user", content: `That answer could not be used (${String(err).slice(0, 120)}). Return the WHOLE logic.ts in one \`\`\`ts block, with \`export async function handle\`.` }] });
+      tokens += again.tokens_in + again.tokens_out;
+      return extractCode(again.text);
+    }
   };
 
   let code: string;
@@ -189,7 +197,9 @@ export async function buildWithGate(args: {
       }
     } catch (err) {
       await args.record({ type: "builder_failed", round, error: String(err).slice(0, 500) });
-      break;
+      if (round >= maxRounds) break;
+      code = best!.code; // try the next round from the best version so far
+      continue;
     }
   }
   // The best version is what goes forward; the caller decides whether the gate allows release.
