@@ -47,13 +47,14 @@ export interface ChatResult {
 // Main model first, then fallbacks. Overridable per role in .env, e.g.
 // MODEL_BUILDER=gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b
 export const DEFAULT_ROUTING: Record<Role, string> = {
-  discovery: "groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
-  // NVIDIA's Nemotron is a second big-context model, so a busy Gemini cannot stop the mold.
-  writer: "gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,groq:openai/gpt-oss-120b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
-  builder: "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b",
-  examiner: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  discovery: "groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  // Big documents: Gemini first; a second Gemini model (its own quota) and Kimi when Flash-Lite is overloaded.
+  writer: "gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,nvidia:moonshotai/kimi-k3.1-pro,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,groq:openai/gpt-oss-120b",
+  // Builders from three companies, so one busy provider cannot stop a build.
+  builder: "gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,nvidia:moonshotai/kimi-k3.1-pro,groq:openai/gpt-oss-20b",
+  examiner: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
   app: "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
-  arbiter: "groq:openai/gpt-oss-120b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  arbiter: "groq:openai/gpt-oss-120b,openrouter:z-ai/glm-5.3:free,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
 };
 
 export function loadProviders(env: NodeJS.ProcessEnv = process.env): Record<string, Provider> {
@@ -111,6 +112,7 @@ export interface ChatOptions {
   // Pauses before trying the whole chain again when every model fails for a passing
   // reason. Build work can wait out a spike; live traffic (short deadlines) cannot.
   pauses?: number[];
+  briefThinking?: boolean; // set after a model spent all its room thinking
   messages: ChatMessage[];
   json?: boolean; // ask for a JSON object back
   maxTokens?: number;
@@ -259,6 +261,17 @@ export class Models {
             allPassing = false;
             break;
           }
+          // A thinking model that used all its room on reasoning: once more with double
+          // the room and an instruction to think briefly; the same request would fail the same way.
+          if (/Empty answer \(finish_reason length/.test(me.message)) {
+            if (tryNo === 0 && !o.briefThinking) {
+              o = { ...o, briefThinking: true, maxTokens: Math.min((o.maxTokens ?? 8192) * 2, 32000) };
+              continue;
+            }
+            break;
+          }
+          // A request that timed out will time out again on the same model: move on.
+          if (/network or timeout/.test(me.message) && /timeout|aborted/i.test(me.message)) break;
           if (me.status === 429 && (me.retryAfterMs ?? 0) > 8000) {
             // A long wait: cool this model down and move on now.
             this.coolUntil.set(key(ref), Date.now() + (me.retryAfterMs ?? 60000));
@@ -277,9 +290,12 @@ export class Models {
     const p = this.providers[ref.provider];
     if (!p) throw new ModelError(`No key for provider ${ref.provider}`, null, false);
     this.calls++;
+    const messages = o.briefThinking
+      ? [{ role: "system" as const, content: "Think briefly and keep your reasoning short. Most of your room must go to the answer itself." }, ...o.messages]
+      : o.messages;
     const body: Record<string, unknown> = {
       model: ref.model,
-      messages: o.messages,
+      messages,
       temperature: o.temperature ?? 0.2,
       max_tokens: o.maxTokens ?? 8192,
     };

@@ -41,7 +41,7 @@ check("examiner using the builder's model is refused", !!clash && /must not use/
 
 // 4. A missing key only drops that fallback.
 const noGroq = loadRouting({ GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n", OPENROUTER_API_KEY: "o" });
-check("a missing key drops only that model", noGroq.builder.every((m) => m.provider !== "groq") && noGroq.builder.length === 1);
+check("a missing key drops only that model", noGroq.builder.every((m) => m.provider !== "groq") && noGroq.builder.length === 3, `${noGroq.builder.length} builders left`);
 
 const r: Routing = {
   discovery: [{ provider: "openrouter", model: "d1" }],
@@ -176,6 +176,34 @@ const r: Routing = {
   const m2 = new Models(providers, r, { fetch: bad, sleep: async (ms) => void waits.push(ms) });
   const err = await throws(() => m2.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] }));
   check("bad keys are not retried as a whole", !!err && k === 2, `${k} calls`);
+}
+
+// 10g. A thinking model that spent all its room on reasoning: one retry with double room and "think briefly".
+{
+  const bodies: any[] = [];
+  const f = (async (_u: string, init: RequestInit) => {
+    const b = JSON.parse(String(init.body));
+    bodies.push(b);
+    if (bodies.length === 1) return new Response(JSON.stringify({ choices: [{ message: { content: "", reasoning: "x".repeat(30000) }, finish_reason: "length" }], usage: { completion_tokens: 8000 } }), { status: 200 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "done" } }] }), { status: 200 });
+  }) as typeof fetch;
+  const m = new Models(providers, r, { fetch: f, sleep: noSleep });
+  const out = await m.chat({ role: "examiner", maxTokens: 8000, messages: [{ role: "user", content: "hi" }] });
+  check("out of room while thinking: retried once with double room and 'think briefly'", out.text === "done" && bodies[1].max_tokens === 16000 && /Think briefly/.test(bodies[1].messages[0].content), `${bodies.length} calls`);
+}
+
+// 10h. A timeout is not retried on the same model.
+{
+  const seen: string[] = [];
+  const f = (async (_u: string, init: RequestInit) => {
+    const model = JSON.parse(String(init.body)).model;
+    seen.push(model);
+    if (model === "b1") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+  }) as typeof fetch;
+  const m = new Models(providers, r, { fetch: f, sleep: noSleep });
+  const out = await m.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] });
+  check("timeout: straight to the next model, no second wait on the same one", out.model === "b2" && seen.join(",") === "b1,b2", seen.join(","));
 }
 
 // 11. JSON extraction from fenced and chatty answers.

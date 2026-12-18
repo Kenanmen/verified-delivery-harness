@@ -100,7 +100,7 @@ const worldServer = app.listen(WORLD_PORT);
 // ---- the harness ----
 // Inside the project (data/ is git-ignored) so the records can be read afterwards.
 await mkdir("data/e2e", { recursive: true });
-const dataDir = await mkdtemp(path.resolve("data/e2e/bakery-"));
+const dataDir = await mkdtemp(process.env.E2E_DATA_DIR ? path.join(process.env.E2E_DATA_DIR, "bakery-") : path.resolve("data/e2e/bakery-"));
 const harness = spawn(process.execPath, [...process.execArgv, "src/index.ts"], {
   env: { ...process.env, PORT: String(HARNESS_PORT), SIMHOURS_SIGNING_SECRET: secret, SIMHOURS_RELAY_KEY: "", HARNESS_DATA_DIR: dataDir, HARNESS_ALLOW_HTTP_WORLD: "1", PUBLIC_URL: `http://localhost:${HARNESS_PORT}`, ...(process.env.E2E_GITHUB === "1" ? {} : { GITHUB_APP_ID: "" }) },
 });
@@ -111,7 +111,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 for (let i = 0; i < 100 && !log.includes("listening"); i++) await sleep(200);
 process.env.SIMHOURS_SIGNING_SECRET = secret;
 const sim = await connect(new URL(`http://localhost:${HARNESS_PORT}/mcp`));
-const call = async (name: string, args: any) => (await sim.callTool({ name, arguments: args })).structuredContent as any;
+const call = async (name: string, args: any) => {
+  const r: any = await sim.callTool({ name, arguments: args });
+  if (!r.structuredContent) throw new Error(`${name} answered without a result: ${JSON.stringify(r).slice(0, 500)}`);
+  return r.structuredContent;
+};
 
 let failures = 0, passes = 0;
 const check = (name: string, pass: boolean, detail = "") => {

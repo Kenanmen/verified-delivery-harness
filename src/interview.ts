@@ -118,7 +118,7 @@ export async function interview(args: {
   // Question lists are short: 2,000 tokens of answer room is plenty, and asking for
   // more makes the request too big for small per-minute limits (Groq counts it).
   async function ask(prompt: string, maxTokens = 2000, role: "discovery" | "writer" = "discovery", label = "discovery"): Promise<any> {
-    const r = await models.chat({ role, label, json: true, maxTokens, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] });
+    const r = await models.chat({ role, label, json: true, maxTokens, timeoutMs: role === "writer" ? 180000 : 120000, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] });
     use.calls++;
     use.tokens += r.tokens_in + r.tokens_out;
     const m = `${r.provider}:${r.model}`;

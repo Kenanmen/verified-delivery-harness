@@ -123,7 +123,7 @@ export async function buildWithGate(args: {
 
   let tokens = 0, model = "none";
   const write = async (messages: { role: "system" | "user" | "assistant"; content: string }[], label: string) => {
-    const r = await args.models.chat({ role: "builder", label, maxTokens: 16000, messages });
+    const r = await args.models.chat({ role: "builder", label, maxTokens: 16000, timeoutMs: 240000, messages }); // a whole module takes a while
     tokens += r.tokens_in + r.tokens_out;
     model = `${r.provider}:${r.model}`;
     return extractCode(r.text);

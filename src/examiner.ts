@@ -58,14 +58,14 @@ export async function examine(args: {
 
   // A few rules per call keeps each answer short and complete.
   const batches: typeof target[] = [];
-  for (let i = 0; i < target.length; i += 5) batches.push(target.slice(i, i + 5));
+  for (let i = 0; i < target.length; i += 3) batches.push(target.slice(i, i + 3)); // small batches: short answers that fit
   for (const [b, batch] of batches.entries()) {
     try {
       const r = await args.models.chat({
         role: "examiner",
         label: `examiner batch ${b + 1}/${batches.length}`,
         json: true,
-        maxTokens: 8000,
+        maxTokens: 16000,
         messages: [
           { role: "system", content: SYSTEM },
           { role: "user", content: `${context}\n\nWrite checks for these rules (ids C${b + 1}_1, C${b + 1}_2, ...):\n${batch.map((x) => `${x.id} ${x.text}`).join("\n")}\nJSON: {"checks":[...]}` },

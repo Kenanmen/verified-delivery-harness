@@ -23,7 +23,8 @@
     "check:discovery-offline": "tsx scripts/check-discovery-offline.ts",
     "e2e:bakery": "tsx --env-file-if-exists=.env scripts/e2e-bakery.ts",
     "check:gate-offline": "tsx scripts/check-gate-offline.ts",
-    "check:pipeline-offline": "HARNESS_FAKE_MODELS=bakery tsx scripts/e2e-bakery.ts"
+    "check:pipeline-offline": "HARNESS_FAKE_MODELS=bakery tsx scripts/e2e-bakery.ts",
+    "list:models": "tsx --env-file-if-exists=.env scripts/list-models.ts"
   },
   "keywords": [],
   "author": "",
