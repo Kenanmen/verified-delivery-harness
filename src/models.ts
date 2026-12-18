@@ -52,7 +52,8 @@ export const DEFAULT_ROUTING: Record<Role, string> = {
   writer: "gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,nvidia:moonshotai/kimi-k3.1-pro,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,groq:openai/gpt-oss-120b",
   // Builders from three companies, so one busy provider cannot stop a build.
   builder: "gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,nvidia:moonshotai/kimi-k3.1-pro,groq:openai/gpt-oss-20b",
-  examiner: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  // Super writes complete checks in ~110 s; Lightning timed out on every examiner batch, so it is last.
+  examiner: "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
   app: "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
   arbiter: "groq:openai/gpt-oss-120b,openrouter:z-ai/glm-5.3:free,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
 };

@@ -59,13 +59,15 @@ export async function examine(args: {
   // A few rules per call keeps each answer short and complete.
   const batches: typeof target[] = [];
   for (let i = 0; i < target.length; i += 3) batches.push(target.slice(i, i + 3)); // small batches: short answers that fit
-  for (const [b, batch] of batches.entries()) {
+  // Batches run three at a time: each takes about two minutes on a thinking model.
+  await inParallel(batches.map((batch, b) => async () => {
     try {
       const r = await args.models.chat({
         role: "examiner",
         label: `examiner batch ${b + 1}/${batches.length}`,
         json: true,
         maxTokens: 16000,
+        timeoutMs: 240000,
         messages: [
           { role: "system", content: SYSTEM },
           { role: "user", content: `${context}\n\nWrite checks for these rules (ids C${b + 1}_1, C${b + 1}_2, ...):\n${batch.map((x) => `${x.id} ${x.text}`).join("\n")}\nJSON: {"checks":[...]}` },
@@ -85,7 +87,7 @@ export async function examine(args: {
     } catch (err) {
       dropped.push(`batch ${b + 1}: ${String(err).slice(0, 300)}`);
     }
-  }
+  }), 3);
   // Money, approvals and hand-offs are critical: decided by the rule's category, not by the model.
   const critical = new Set(mold.rules.filter((r) => ["money", "approval", "escalation"].includes(r.category)).map((r) => r.id));
   for (const c of checks) c.critical = c.rules.some((id) => critical.has(id)) || c.steps.some((s) => s.event);
@@ -126,28 +128,50 @@ export async function fixChecks(args: {
   samples: string;
   models: Models;
   wrong: { check: Check; problem: string }[];
-}): Promise<{ fixed: Check[]; tokens: number; model: string }> {
-  if (!args.wrong.length) return { fixed: [], tokens: 0, model: "none" };
-  const r = await args.models.chat({
-    role: "examiner",
-    label: "examiner: fix checks",
-    json: true,
-    maxTokens: 8000,
-    messages: [
-      { role: "system", content: SYSTEM },
-      {
-        role: "user",
-        content:
-          `Rules:\n${args.mold.rules.map((x) => `${x.id} [${x.category}] ${x.text}`).join("\n")}\n\nThe client's systems:\n${schemaText(args.tools)}\n\nReal samples:\n${args.samples.slice(0, 6000)}\n\n${FORMAT}\n\n` +
-          `An independent reviewer found these checks wrong. Correct each one so it follows the rules exactly (keep its id and rules):\n` +
-          args.wrong.map((w) => `${JSON.stringify(w.check)}\nProblem: ${w.problem}`).join("\n\n") +
-          `\nJSON: {"checks":[...]}`,
-      },
-    ],
-  });
+}): Promise<{ fixed: Check[]; failed: string[]; tokens: number; model: string }> {
   const tools = new Set(args.tools.map((t) => t.name));
   const kinds = new Set([...args.mold.work.map((w) => w.kind), "approval.decided"]);
-  const fixed = (extractJson<any>(r.text)?.checks ?? []).filter((c: any) => !invalid(c, tools, kinds) && args.wrong.some((w) => w.check.id === c.id));
-  for (const c of fixed) c.critical = args.wrong.find((w) => w.check.id === c.id)!.check.critical;
-  return { fixed, tokens: r.tokens_in + r.tokens_out, model: `${r.provider}:${r.model}` };
+  const fixed: Check[] = [];
+  const failed: string[] = [];
+  let tokens = 0, model = "none";
+  // One check per call: a short answer that always fits. A failure keeps the
+  // original check (recorded); it never stops the build.
+  await inParallel(args.wrong.map((w) => async () => {
+    try {
+      const r = await args.models.chat({
+        role: "examiner",
+        label: `examiner: fix ${w.check.id}`,
+        json: true,
+        maxTokens: 12000,
+        timeoutMs: 240000,
+        messages: [
+          { role: "system", content: SYSTEM },
+          {
+            role: "user",
+            content:
+              `Rules:\n${args.mold.rules.map((x) => `${x.id} [${x.category}] ${x.text}`).join("\n")}\n\nThe client's systems:\n${schemaText(args.tools)}\n\nReal samples:\n${args.samples.slice(0, 5000)}\n\n${FORMAT}\n\n` +
+              `An independent reviewer found this check wrong. Correct it so it follows the rules exactly (keep its id and rules):\n${JSON.stringify(w.check)}\nProblem: ${w.problem}\nJSON: {"checks":[<the corrected check>]}`,
+          },
+        ],
+      });
+      tokens += r.tokens_in + r.tokens_out;
+      model = `${r.provider}:${r.model}`;
+      const c = (extractJson<any>(r.text)?.checks ?? []).find((x: any) => x?.id === w.check.id);
+      if (c && !invalid(c, tools, kinds)) {
+        c.critical = w.check.critical;
+        fixed.push(c);
+      } else failed.push(w.check.id);
+    } catch {
+      failed.push(w.check.id);
+    }
+  }), 3);
+  return { fixed, failed, tokens, model };
+}
+
+// Runs tasks with at most `n` at a time.
+export async function inParallel(tasks: (() => Promise<void>)[], n: number) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, async () => {
+    while (next < tasks.length) await tasks[next++]();
+  }));
 }

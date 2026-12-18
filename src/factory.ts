@@ -285,17 +285,24 @@ export class Factory {
   // examiner fixes the ones found wrong. Recorded; nothing is dropped quietly.
   private async reviewStage(base: { product_id: string; order_id: string; run_id: string }, mold: Mold2, checks: Check[], tools: any[], samples: string, record: (e: Record<string, unknown>) => Promise<void>) {
     const models = this.d.models!;
+    // A failure here never stops the build: the checks go forward as they are, recorded.
     return stage(this.d.records, base, "review", "arbiter", async () => {
-      const rv = await reviewChecks({ mold, checks, models, record });
-      let out = checks, tokens = rv.tokens, model = rv.model;
-      if (rv.wrong.length) {
-        const fx = await fixChecks({ mold, tools, samples, models, wrong: rv.wrong.map((w) => ({ check: checks.find((c) => c.id === w.id)!, problem: w.problem })).filter((w) => w.check) });
-        out = checks.map((c) => fx.fixed.find((f) => f.id === c.id) ?? c);
-        tokens += fx.tokens;
-        model = `${model} + examiner ${fx.model}`;
-        await record({ type: "checks_fixed_after_review", wrong: rv.wrong, fixed: fx.fixed.map((f) => f.id) });
+      try {
+        const rv = await reviewChecks({ mold, checks, models, record });
+        let out = checks, tokens = rv.tokens, model = rv.model, failed: string[] = [];
+        if (rv.wrong.length) {
+          const fx = await fixChecks({ mold, tools, samples, models, wrong: rv.wrong.map((w) => ({ check: checks.find((c) => c.id === w.id)!, problem: w.problem })).filter((w) => w.check) });
+          out = checks.map((c) => fx.fixed.find((f) => f.id === c.id) ?? c);
+          tokens += fx.tokens;
+          failed = fx.failed;
+          model = `${model} + examiner ${fx.model}`;
+          await record({ type: "checks_fixed_after_review", wrong: rv.wrong, fixed: fx.fixed.map((f) => f.id), not_fixed: fx.failed });
+        }
+        return { value: out, note: `${checks.length} checks reviewed; ${rv.wrong.length} found wrong${rv.wrong.length ? ` (${rv.wrong.map((w) => w.id).join(", ")}); fixed by the examiner: ${rv.wrong.length - failed.length}${failed.length ? `; not fixed, kept as written: ${failed.join(", ")}` : ""}` : ""}`, model, tokens };
+      } catch (err) {
+        await record({ type: "arbiter_review_failed", error: String(err).slice(0, 500) });
+        return { value: checks, note: `review could not run (${String(err).slice(0, 120)}); checks kept as written`, outcome: "review-not-done" };
       }
-      return { value: out, note: `${checks.length} checks reviewed; ${rv.wrong.length} found wrong and sent back to the examiner${rv.wrong.length ? `: ${rv.wrong.map((w) => w.id).join(", ")}` : ""}`, model, tokens };
     });
   }
 
