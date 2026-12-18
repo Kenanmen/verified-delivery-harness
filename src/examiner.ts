@@ -117,3 +117,37 @@ function invalid(c: any, tools: Set<string>, kinds: Set<string>): string | null 
   }
   return null;
 }
+
+// The examiner fixes ITS OWN checks when the arbiter found them wrong. Same ids,
+// same rules; the reason is recorded. The builder is never involved.
+export async function fixChecks(args: {
+  mold: Mold;
+  tools: { name: string; description?: string; inputSchema?: any }[];
+  samples: string;
+  models: Models;
+  wrong: { check: Check; problem: string }[];
+}): Promise<{ fixed: Check[]; tokens: number; model: string }> {
+  if (!args.wrong.length) return { fixed: [], tokens: 0, model: "none" };
+  const r = await args.models.chat({
+    role: "examiner",
+    label: "examiner: fix checks",
+    json: true,
+    maxTokens: 8000,
+    messages: [
+      { role: "system", content: SYSTEM },
+      {
+        role: "user",
+        content:
+          `Rules:\n${args.mold.rules.map((x) => `${x.id} [${x.category}] ${x.text}`).join("\n")}\n\nThe client's systems:\n${schemaText(args.tools)}\n\nReal samples:\n${args.samples.slice(0, 6000)}\n\n${FORMAT}\n\n` +
+          `An independent reviewer found these checks wrong. Correct each one so it follows the rules exactly (keep its id and rules):\n` +
+          args.wrong.map((w) => `${JSON.stringify(w.check)}\nProblem: ${w.problem}`).join("\n\n") +
+          `\nJSON: {"checks":[...]}`,
+      },
+    ],
+  });
+  const tools = new Set(args.tools.map((t) => t.name));
+  const kinds = new Set([...args.mold.work.map((w) => w.kind), "approval.decided"]);
+  const fixed = (extractJson<any>(r.text)?.checks ?? []).filter((c: any) => !invalid(c, tools, kinds) && args.wrong.some((w) => w.check.id === c.id));
+  for (const c of fixed) c.critical = args.wrong.find((w) => w.check.id === c.id)!.check.critical;
+  return { fixed, tokens: r.tokens_in + r.tokens_out, model: `${r.provider}:${r.model}` };
+}

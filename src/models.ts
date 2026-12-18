@@ -11,8 +11,10 @@
 // "writer" writes long documents from discovery (the mold): it needs a big context,
 // so it goes to a model with large free limits first.
 // "app" reads customer text inside a running app: small, fast, cached per input.
-export type Role = "discovery" | "writer" | "builder" | "examiner" | "app";
-export const ROLES: Role[] = ["discovery", "writer", "builder", "examiner", "app"];
+// "arbiter" reviews the examiner's checks and settles disputes: it must be
+// neither the builder's model nor the examiner's.
+export type Role = "discovery" | "writer" | "builder" | "examiner" | "app" | "arbiter";
+export const ROLES: Role[] = ["discovery", "writer", "builder", "examiner", "app", "arbiter"];
 
 export interface Provider {
   name: string;
@@ -51,6 +53,7 @@ export const DEFAULT_ROUTING: Record<Role, string> = {
   builder: "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b",
   examiner: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
   app: "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
+  arbiter: "groq:openai/gpt-oss-120b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
 };
 
 export function loadProviders(env: NodeJS.ProcessEnv = process.env): Record<string, Provider> {
@@ -89,6 +92,10 @@ export function loadRouting(env: NodeJS.ProcessEnv = process.env, providers = lo
   const builderNames = new Set(routing.builder.map((m) => m.model.replace(/:free$/, "").split("/").pop()));
   const clash = routing.examiner.filter((m) => builder.has(key(m)) || builderNames.has(m.model.replace(/:free$/, "").split("/").pop()));
   if (clash.length) throw new Error(`The examiner must not use the builder's models: ${clash.map(key).join(", ")}`);
+  // The arbiter judges between builder and examiner: it may use neither's main model.
+  const parties = new Set([routing.builder[0], routing.examiner[0]].map((m) => m.model.replace(/:free$/, "").split("/").pop()));
+  const conflicted = routing.arbiter.filter((m) => parties.has(m.model.replace(/:free$/, "").split("/").pop()));
+  if (conflicted.length) throw new Error(`The arbiter must not use the builder's or the examiner's model: ${conflicted.map(key).join(", ")}`);
   return routing;
 }
 

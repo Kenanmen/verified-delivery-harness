@@ -5,7 +5,7 @@
 // approvals, a scheduled prep list, prompt injection -> change order -> switch ->
 // a re-sent duplicate. Scored from the state of the bakery's systems at the end.
 import { spawn } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -98,7 +98,9 @@ app.post("/mcp", async (req, res) => {
 const worldServer = app.listen(WORLD_PORT);
 
 // ---- the harness ----
-const dataDir = await mkdtemp(path.join(tmpdir(), "e2e-bakery-"));
+// Inside the project (data/ is git-ignored) so the records can be read afterwards.
+await mkdir("data/e2e", { recursive: true });
+const dataDir = await mkdtemp(path.resolve("data/e2e/bakery-"));
 const harness = spawn(process.execPath, [...process.execArgv, "src/index.ts"], {
   env: { ...process.env, PORT: String(HARNESS_PORT), SIMHOURS_SIGNING_SECRET: secret, SIMHOURS_RELAY_KEY: "", HARNESS_DATA_DIR: dataDir, HARNESS_ALLOW_HTTP_WORLD: "1", PUBLIC_URL: `http://localhost:${HARNESS_PORT}`, ...(process.env.E2E_GITHUB === "1" ? {} : { GITHUB_APP_ID: "" }) },
 });

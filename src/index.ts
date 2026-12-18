@@ -67,7 +67,7 @@ const factory = new Factory({
   transport: relayKey ? "relay" : "https",
   publicUrl,
   models,
-  gateReleaseBest: process.env.GATE_RELEASE_BEST !== "0",
+  gateReleaseBest: process.env.GATE_RELEASE_BEST === "1", // off: the brief's gate releases only when every check passes
 });
 const traffic = new TrafficChannel(deliveryStore, new HarnessRouter(orders, deployments));
 

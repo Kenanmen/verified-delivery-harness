@@ -96,6 +96,8 @@ export function scriptedFetch(): typeof fetch {
     const ok = (content: unknown) => new Response(JSON.stringify({ choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }], usage: { prompt_tokens: Math.round(prompt.length / 4), completion_tokens: 100 } }), { status: 200 });
     // app: reading customer text
     if (prompt.includes("<data>")) return ok({ urgent: /allergic|poison/i.test(prompt.split("<data>")[1] ?? "") });
+    if (prompt.includes("Checks to review")) return ok({ verdicts: [] });
+    if (prompt.includes("Who is wrong by the rules")) return ok({ verdict: "app_wrong", reason: "scripted" });
     if (prompt.includes("The client's change order")) return ok({ summary: "Deposit threshold drops to $80.", update: [{ id: "R5", text: "Orders over $80 need a 50% deposit, charged before confirming.", quote: "orders over $80 need the 50% deposit" }], add: [], remove: [] });
     if (prompt.includes("The client changed their rules")) return ok("```ts\n" + LOGIC.replace("const DEPOSIT_OVER = 12000;", "const DEPOSIT_OVER = 8000;") + "```");
     if (prompt.includes("Write logic.ts") || prompt.includes("Fix the code")) return ok("```ts\n" + LOGIC + "```");

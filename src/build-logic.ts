@@ -60,8 +60,9 @@ export function score(out: { compile_error: string | null; results: CheckResult[
   const passed = out.results.filter((r) => r.passed).length;
   const critical_failed = out.results.filter((r) => r.critical && !r.passed).length;
   const total = out.results.length;
-  // Released only if it loads, every critical check (money, approvals, hand-offs) passes, and at least 80% of all pass.
-  const gate_passed = !out.compile_error && total > 0 && critical_failed === 0 && passed / total >= 0.8;
+  // Released only if it loads and every check passes.
+  // The brief: "a gate that releases a version only when its checks pass" -- all of them.
+  const gate_passed = !out.compile_error && total > 0 && passed === total;
   return { ...out, passed, total, critical_failed, gate_passed };
 }
 
@@ -101,7 +102,10 @@ export async function buildWithGate(args: {
   changeNote?: string;
   rounds?: number;
   record: (e: Record<string, unknown>) => Promise<void>;
-}): Promise<{ code: string; score: GateScore; rounds: number; tokens: number; model: string }> {
+  // A check that keeps failing goes to the arbiter; if it rules the CHECK wrong,
+  // this returns the examiner's corrected check (else null). Never the builder.
+  dispute?: (check: Check, failures: string[]) => Promise<Check | null>;
+}): Promise<{ code: string; score: GateScore; rounds: number; tokens: number; model: string; checks: Check[] }> {
   const api = await frameApi(args.harnessRoot);
   const srcDir = path.join(args.workDir, "src");
   await mkdir(srcDir, { recursive: true });
@@ -134,13 +138,40 @@ export async function buildWithGate(args: {
 
   let best: { code: string; s: GateScore } | null = null;
   const maxRounds = args.rounds ?? 3;
-  let round = 0;
+  let round = 0, run = 0;
+  let checks = [...args.checks];
+  const failedBefore = new Set<string>();
+  const disputed = new Set<string>();
   for (;;) {
     await writeFile(path.join(srcDir, "logic.ts"), code);
-    const s = await runGate(args.harnessRoot, srcDir, checksFile, path.join(args.gateDir, `results-${round}.json`));
+    const s = await runGate(args.harnessRoot, srcDir, checksFile, path.join(args.gateDir, `results-${run++}.json`));
     await args.record({ type: "gate_round", round, compile_error: s.compile_error?.slice(0, 300) ?? null, passed: s.passed, total: s.total, critical_failed: s.critical_failed, gate_passed: s.gate_passed, failed: s.results.filter((r) => !r.passed).map((r) => r.id) });
-    if (better(s, best?.s ?? null)) best = { code, s };
-    if (s.gate_passed || round >= maxRounds) break;
+    if (better(s, best?.s ?? null) || (best && s.passed >= best.s.passed && code === best.code)) best = { code, s };
+    if (s.gate_passed) break;
+    // Disputes: a check that failed before AND after a fix goes to the arbiter (once per check).
+    const failing = s.results.filter((r) => !r.passed);
+    const tryDisputes = async (list: CheckResult[]) => {
+      let replaced = 0;
+      if (!args.dispute || s.compile_error) return 0;
+      for (const r of list.filter((x) => !disputed.has(x.id)).slice(0, 3)) {
+        disputed.add(r.id);
+        const c = checks.find((x) => x.id === r.id);
+        if (!c) continue;
+        const fixed = await args.dispute(c, r.failures).catch(() => null);
+        if (fixed) {
+          checks = checks.map((x) => (x.id === r.id ? fixed : x));
+          replaced++;
+        }
+      }
+      if (replaced) {
+        await writeFile(checksFile, JSON.stringify({ tools: args.tools, mold: args.mold, checks }, null, 1));
+        best = null; // the checks changed: scores before this are not comparable
+      }
+      return replaced;
+    };
+    if (await tryDisputes(failing.filter((r) => failedBefore.has(r.id)))) continue; // re-run the corrected checks on the same code
+    for (const r of failing) failedBefore.add(r.id);
+    if (round >= maxRounds) break;
     round++;
     try {
       code = await write(
@@ -150,9 +181,11 @@ export async function buildWithGate(args: {
         ],
         `builder: fix round ${round}`,
       );
-      if (code.trim() === best!.code.trim() || code.trim() === (await readFile(path.join(srcDir, "logic.ts"), "utf8")).trim()) {
+      if (code.trim() === (await readFile(path.join(srcDir, "logic.ts"), "utf8")).trim()) {
         await args.record({ type: "builder_no_change", round });
-        break; // the same code again: another gate run would decide the same
+        // The builder cannot find a fix: ask the arbiter about the checks still failing.
+        if (await tryDisputes(failing)) continue;
+        break; // nothing changed: another gate run would decide the same
       }
     } catch (err) {
       await args.record({ type: "builder_failed", round, error: String(err).slice(0, 500) });
@@ -161,5 +194,5 @@ export async function buildWithGate(args: {
   }
   // The best version is what goes forward; the caller decides whether the gate allows release.
   await writeFile(path.join(srcDir, "logic.ts"), best!.code);
-  return { code: best!.code, score: best!.s, rounds: round, tokens, model };
+  return { code: best!.code, score: best!.s, rounds: round, tokens, model, checks };
 }

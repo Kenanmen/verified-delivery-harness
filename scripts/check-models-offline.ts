@@ -47,6 +47,7 @@ const r: Routing = {
   discovery: [{ provider: "openrouter", model: "d1" }],
   writer: [{ provider: "openrouter", model: "d1" }],
   app: [{ provider: "openrouter", model: "d1" }],
+  arbiter: [{ provider: "openrouter", model: "d1" }],
   builder: [{ provider: "gemini", model: "b1" }, { provider: "groq", model: "b2" }],
   examiner: [{ provider: "nvidia", model: "e1" }],
 };

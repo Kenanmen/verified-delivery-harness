@@ -5,7 +5,9 @@ import { appLlm } from "./app-llm.js";
 import { build, commitProduct } from "./builder.js";
 import { buildWithGate, type GateScore } from "./build-logic.js";
 import { readChange } from "./change.js";
-import { examine } from "./examiner.js";
+import { examine, fixChecks } from "./examiner.js";
+import { judgeDispute, reviewChecks } from "./arbiter.js";
+import type { Check } from "../checks/gate/runner.js";
 import { interview } from "./interview.js";
 import type { Models } from "./models.js";
 import type { Mold as Mold2 } from "./mold.js";
@@ -279,6 +281,36 @@ export class Factory {
 
   // ================= the generic path: any client, models write the app =================
 
+  // The arbiter reviews the examiner's checks before any code exists; the
+  // examiner fixes the ones found wrong. Recorded; nothing is dropped quietly.
+  private async reviewStage(base: { product_id: string; order_id: string; run_id: string }, mold: Mold2, checks: Check[], tools: any[], samples: string, record: (e: Record<string, unknown>) => Promise<void>) {
+    const models = this.d.models!;
+    return stage(this.d.records, base, "review", "arbiter", async () => {
+      const rv = await reviewChecks({ mold, checks, models, record });
+      let out = checks, tokens = rv.tokens, model = rv.model;
+      if (rv.wrong.length) {
+        const fx = await fixChecks({ mold, tools, samples, models, wrong: rv.wrong.map((w) => ({ check: checks.find((c) => c.id === w.id)!, problem: w.problem })).filter((w) => w.check) });
+        out = checks.map((c) => fx.fixed.find((f) => f.id === c.id) ?? c);
+        tokens += fx.tokens;
+        model = `${model} + examiner ${fx.model}`;
+        await record({ type: "checks_fixed_after_review", wrong: rv.wrong, fixed: fx.fixed.map((f) => f.id) });
+      }
+      return { value: out, note: `${checks.length} checks reviewed; ${rv.wrong.length} found wrong and sent back to the examiner${rv.wrong.length ? `: ${rv.wrong.map((w) => w.id).join(", ")}` : ""}`, model, tokens };
+    });
+  }
+
+  private disputeFn(mold: Mold2, tools: any[], samples: string, record: (e: Record<string, unknown>) => Promise<void>) {
+    const models = this.d.models!;
+    return async (check: Check, failures: string[]) => {
+      const v = await judgeDispute({ mold, check, failures, models });
+      await record({ type: "dispute", check: check.id, rules: check.rules, verdict: v.verdict, reason: v.reason, failures: failures.slice(0, 4) });
+      if (v.verdict !== "check_wrong") return null;
+      const fx = await fixChecks({ mold, tools, samples, models, wrong: [{ check, problem: v.reason }] });
+      await record({ type: "dispute_fixed", check: check.id, fixed: fx.fixed.length > 0 });
+      return fx.fixed[0] ?? null;
+    };
+  }
+
   private gateText(s: GateScore) {
     return s.compile_error ? `did not load (${s.compile_error.split("\n")[0].slice(0, 120)})` : `${s.passed}/${s.total} checks passed, ${s.critical_failed} critical failed: ${s.gate_passed ? "PASSED" : "NOT PASSED"}`;
   }
@@ -326,16 +358,18 @@ export class Factory {
       const r = await examine({ mold, tools, samples, models, record });
       return { value: r, note: `${r.checks.length} checks; rules without a check: ${r.uncovered.join(", ") || "none"}; dropped: ${r.dropped.length}`, model: r.model, tokens: r.tokens };
     });
-    await mkdir(path.join(dir, "checks"), { recursive: true });
-    await writeFile(path.join(dir, "checks", `${version}.json`), JSON.stringify(ex.checks, null, 2));
+    await this.set(order, "building", "plan", "The arbiter is reviewing the checks.");
+    const reviewed = await this.reviewStage(base, mold, ex.checks, tools, samples, record);
 
     await this.set(order, "building", "implement", "The builder is writing the app.");
     const b = await stage(this.d.records, base, "implement", "builder+gate", async () => {
-      const r = await buildWithGate({ harnessRoot: this.d.harnessRoot, workDir, gateDir: path.join(dir, "gate", version), checks: ex.checks, mold, tools, samples, models, record });
+      const r = await buildWithGate({ harnessRoot: this.d.harnessRoot, workDir, gateDir: path.join(dir, "gate", version), checks: reviewed, mold, tools, samples, models, record, dispute: this.disputeFn(mold, tools, samples, record) });
       return { value: r, note: `${r.rounds} fix rounds; gate: ${this.gateText(r.score)}`, model: r.model, tokens: r.tokens, outcome: r.score.gate_passed ? "ok" : "gate-not-passed" };
     });
+    await mkdir(path.join(dir, "checks"), { recursive: true });
+    await writeFile(path.join(dir, "checks", `${version}.json`), JSON.stringify(b.checks, null, 2));
     await this.d.records.event({ type: "gate", product_id: order.product_id, order_id: order.order_id, version, passed: b.score.gate_passed, summary: this.gateText(b.score), failed: b.score.results.filter((r) => !r.passed).map((r) => ({ id: r.id, rules: r.rules, failures: r.failures.slice(0, 3) })) });
-    if (!b.score.gate_passed && !this.d.gateReleaseBest) throw new Error(`Gate not passed for ${version}: ${this.gateText(b.score)}`);
+    if (!b.score.gate_passed && !this.d.gateReleaseBest) throw new Error(`Gate not passed for ${version}, not released: ${this.gateText(b.score)}`);
 
     const c = await stage(this.d.records, base, "commit", "github-app", async () => {
       const r = await commitProduct({ workDir, mold, version, runId: order.run_id, orderId: order.order_id, changeSummary: `first build for ${order.client_name}`, gateSummary: this.gateText(b.score), github: this.d.github, repoName: order.product_id });
@@ -387,17 +421,25 @@ export class Factory {
       const r = await examine({ mold, tools, samples, models, previous: prevChecks, changedRules: [...ch.changed, ...ch.removed], record });
       return { value: r, note: `${r.checks.length} checks (${r.checks.length - prevChecks.length >= 0 ? "+" : ""}${r.checks.length - prevChecks.length}); uncovered: ${r.uncovered.join(", ") || "none"}`, model: r.model, tokens: r.tokens };
     });
-    await mkdir(path.join(dir, "checks"), { recursive: true });
-    await writeFile(path.join(dir, "checks", `${version}.json`), JSON.stringify(ex.checks, null, 2));
+    const changedIds = new Set([...ch.changed, ...ch.removed]);
+    const newOnes = ex.checks.filter((c) => c.rules.some((id) => changedIds.has(id)));
+    const reviewedNew = await this.reviewStage(base, mold, newOnes, tools, samples, record);
+    const allChecks = ex.checks.map((c) => reviewedNew.find((x) => x.id === c.id) ?? c);
 
     await this.set(order, "building", "implement", `Building version ${version}.`);
     const previousCode = await readFile(path.join(workDir, "src", "logic.ts"), "utf8");
     const b = await stage(this.d.records, base, "implement", "builder+gate", async () => {
-      const r = await buildWithGate({ harnessRoot: this.d.harnessRoot, workDir, gateDir: path.join(dir, "gate", version), checks: ex.checks, mold, tools, samples, models, previousCode, changeNote: `${order.request_text}\n(Read as: ${ch.summary})`, record });
+      const r = await buildWithGate({ harnessRoot: this.d.harnessRoot, workDir, gateDir: path.join(dir, "gate", version), checks: allChecks, mold, tools, samples, models, previousCode, changeNote: `${order.request_text}\n(Read as: ${ch.summary})`, record, dispute: this.disputeFn(mold, tools, samples, record) });
       return { value: r, note: `${r.rounds} fix rounds; gate: ${this.gateText(r.score)}`, model: r.model, tokens: r.tokens, outcome: r.score.gate_passed ? "ok" : "gate-not-passed" };
     });
-    await this.d.records.event({ type: "gate", product_id: order.product_id, order_id: order.order_id, version, passed: b.score.gate_passed, summary: this.gateText(b.score) });
-    if (!b.score.gate_passed && !this.d.gateReleaseBest) throw new Error(`Gate not passed for ${version}: ${this.gateText(b.score)}`);
+    await this.d.records.event({ type: "gate", product_id: order.product_id, order_id: order.order_id, version, passed: b.score.gate_passed, summary: this.gateText(b.score), failed: b.score.results.filter((r) => !r.passed).map((r) => ({ id: r.id, rules: r.rules, failures: r.failures.slice(0, 3) })) });
+    if (!b.score.gate_passed && !this.d.gateReleaseBest) {
+      // Not released: the live version keeps serving under the old rules; the working copy goes back to it.
+      await writeFile(path.join(workDir, "src", "logic.ts"), previousCode);
+      throw new Error(`Gate not passed for ${version}, not released; ${this.d.deployments.liveApp(order.product_id)?.version ?? "the previous version"} stays live: ${this.gateText(b.score)}`);
+    }
+    await mkdir(path.join(dir, "checks"), { recursive: true });
+    await writeFile(path.join(dir, "checks", `${version}.json`), JSON.stringify(b.checks, null, 2));
     await writeFile(path.join(dir, "mold.json"), JSON.stringify(mold, null, 2));
     await writeFile(path.join(workDir, "mold.json"), JSON.stringify(mold, null, 2) + "\n");
 

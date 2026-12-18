@@ -61,7 +61,7 @@ const scripted = (async (_url: string, init: RequestInit) => {
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(out) } }], usage: { prompt_tokens: 100, completion_tokens: 50 } }), { status: 200 });
 }) as typeof fetch;
 
-const routing: Routing = { discovery: [{ provider: "groq", model: "fake" }], writer: [{ provider: "groq", model: "fake" }], app: [{ provider: "groq", model: "fake" }], builder: [{ provider: "gemini", model: "b" }], examiner: [{ provider: "nvidia", model: "e" }] };
+const routing: Routing = { discovery: [{ provider: "groq", model: "fake" }], writer: [{ provider: "groq", model: "fake" }], app: [{ provider: "groq", model: "fake" }], arbiter: [{ provider: "groq", model: "fake" }], builder: [{ provider: "gemini", model: "b" }], examiner: [{ provider: "nvidia", model: "e" }] };
 const models = new Models({ groq: { name: "groq", baseUrl: "http://x", apiKey: "k" } }, routing, { fetch: scripted, sleep: async () => {} });
 const world = bakeryWorld();
 const recorded: any[] = [];
