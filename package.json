@@ -10,13 +10,15 @@
     "check:orders": "tsx --env-file-if-exists=.env scripts/check-orders.ts",
     "check:deliver": "tsx --env-file-if-exists=.env scripts/check-deliver.ts",
     "check:traffic": "tsx scripts/check-traffic.ts",
-    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic",
+    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic && npm run check:models-offline",
     "gate": "tsx checks/refund-desk/run.ts",
     "e2e": "tsx scripts/e2e.ts",
     "start": "tsx --env-file-if-exists=.env src/index.ts",
     "relay-key": "node scripts/set-relay-key.mjs",
     "check:github": "tsx --env-file-if-exists=.env scripts/check-github.ts",
-    "dry-run": "tsx --env-file-if-exists=.env scripts/dry-run.ts"
+    "dry-run": "tsx --env-file-if-exists=.env scripts/dry-run.ts",
+    "check:models": "tsx --env-file-if-exists=.env scripts/check-models.ts",
+    "check:models-offline": "tsx scripts/check-models-offline.ts"
   },
   "keywords": [],
   "author": "",
