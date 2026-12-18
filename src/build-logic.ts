@@ -85,8 +85,11 @@ export async function runGate(harnessRoot: string, srcDir: string, checksFile: s
 function feedback(s: GateScore): string {
   if (s.compile_error) return `The module did not load:\n${s.compile_error.slice(0, 2000)}`;
   const failed = s.results.filter((r) => !r.passed);
-  return `${s.passed}/${s.total} checks passed. Failures (rule ids, what the check expected, what your code did):\n` +
-    failed.slice(0, 15).map((r) => `- rules ${r.rules.join(", ") || "?"}: ${r.title}\n  ${r.failures.slice(0, 4).join("\n  ")}`).join("\n");
+  // For each failure: the rule, what was wrong, and a trace of YOUR app's own run
+  // (what it was given, each call with the answer it got, what it returned), so the
+  // bug can be found. The check files themselves are never shown.
+  return `${s.passed}/${s.total} checks passed. Failures:\n` +
+    failed.slice(0, 10).map((r) => `- rules ${r.rules.join(", ") || "?"}: ${r.title}\n  ${r.failures.slice(0, 4).join("\n  ")}${r.trace ? `\n  Your app's run:\n${r.trace.split("\n").map((l) => `    ${l}`).join("\n")}` : ""}`).join("\n");
 }
 
 export async function buildWithGate(args: {

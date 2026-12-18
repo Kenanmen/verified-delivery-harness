@@ -11,7 +11,7 @@ import type { Check } from "../checks/gate/runner.js";
 import { interview } from "./interview.js";
 import type { Models } from "./models.js";
 import type { Mold as Mold2 } from "./mold.js";
-import { probe, samplesText } from "./probe.js";
+import { probe, samplesText, shapeProblems, shapes, topFields, type Sample } from "./probe.js";
 import type { AppInstance, Deployments } from "./deploy.js";
 import { applyChange, buildMold, discover, type Mold } from "./discovery.js";
 import type { GitHubApp } from "./github.js";
@@ -283,12 +283,22 @@ export class Factory {
 
   // The arbiter reviews the examiner's checks before any code exists; the
   // examiner fixes the ones found wrong. Recorded; nothing is dropped quietly.
-  private async reviewStage(base: { product_id: string; order_id: string; run_id: string }, mold: Mold2, checks: Check[], tools: any[], samples: string, record: (e: Record<string, unknown>) => Promise<void>) {
+  private async reviewStage(base: { product_id: string; order_id: string; run_id: string }, mold: Mold2, checks: Check[], tools: any[], samples: string, record: (e: Record<string, unknown>) => Promise<void>, sampleList: Sample[] = []) {
     const models = this.d.models!;
     // A failure here never stops the build: the checks go forward as they are, recorded.
     return stage(this.d.records, base, "review", "arbiter", async () => {
       try {
         const rv = await reviewChecks({ mold, checks, models, record });
+        // A mechanical check too: test data must use the field names of the real records.
+        const known = shapes(sampleList);
+        const top = topFields(sampleList);
+        for (const c of checks) {
+          const sp = shapeProblems(c, known, top);
+          if (!sp.length) continue;
+          const w = rv.wrong.find((x) => x.id === c.id);
+          if (w) w.problem += ` ${sp.join(" ")}`;
+          else rv.wrong.push({ id: c.id, problem: sp.join(" ") });
+        }
         let out = checks, tokens = rv.tokens, model = rv.model, failed: string[] = [];
         if (rv.wrong.length) {
           const fx = await fixChecks({ mold, tools, samples, models, wrong: rv.wrong.map((w) => ({ check: checks.find((c) => c.id === w.id)!, problem: w.problem })).filter((w) => w.check) });
@@ -366,7 +376,8 @@ export class Factory {
       return { value: r, note: `${r.checks.length} checks; rules without a check: ${r.uncovered.join(", ") || "none"}; dropped: ${r.dropped.length}`, model: r.model, tokens: r.tokens };
     });
     await this.set(order, "building", "plan", "The arbiter is reviewing the checks.");
-    const reviewed = await this.reviewStage(base, mold, ex.checks, tools, samples, record);
+    const reviewed = await this.reviewStage(base, mold, ex.checks, tools, samples, record, p.samples);
+    await writeFile(path.join(dir, "samples.json"), JSON.stringify(p.samples));
 
     await this.set(order, "building", "implement", "The builder is writing the app.");
     const b = await stage(this.d.records, base, "implement", "builder+gate", async () => {
@@ -430,7 +441,8 @@ export class Factory {
     });
     const changedIds = new Set([...ch.changed, ...ch.removed]);
     const newOnes = ex.checks.filter((c) => c.rules.some((id) => changedIds.has(id)));
-    const reviewedNew = await this.reviewStage(base, mold, newOnes, tools, samples, record);
+    const sampleList: Sample[] = JSON.parse(await readFile(path.join(dir, "samples.json"), "utf8").catch(() => "[]"));
+    const reviewedNew = await this.reviewStage(base, mold, newOnes, tools, samples, record, sampleList);
     const allChecks = ex.checks.map((c) => reviewedNew.find((x) => x.id === c.id) ?? c);
 
     await this.set(order, "building", "implement", `Building version ${version}.`);

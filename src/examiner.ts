@@ -33,7 +33,7 @@ Rules for checks:
 - Expect only what the app DOES: calls that change something (confirm, reject, charge, refund, post, request approval, set status) and the status. Never expect read calls (get, list, search, capacity): how the app reads is its own business.
 - Never put idempotency_key in an expectation: the frame adds keys itself.
 - Use {"$contains": ...} only for words a rule or the reply style requires in the text (a rule id, a signature, a named amount). Never require your own wording.
-- Give a fixture for every read tool the app will need for the case (the record, capacity, history, ...), with the real field names.`;
+- Give a fixture for every read tool the app will need for the case (the record, capacity, history, ...). Copy the shape of the real samples exactly: the same field names, nesting and units; change only the values the case needs. Never invent a field name.`;
 
 export async function examine(args: {
   mold: Mold;

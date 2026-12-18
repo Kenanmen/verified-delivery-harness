@@ -41,6 +41,7 @@ export interface CheckResult {
   passed: boolean;
   failures: string[];
   runs: number;
+  trace?: string; // the app's own run on a failure: what it was given, each call with its answer, what it returned
 }
 
 const MUTATING = /(^|_)(set|create|update|delete|refund|charge|confirm|reject|post|send|reply|note|request|issue|credit|exchange|label|replacement|merge|cancel|approve|book|reserve|assign|close|add|remove|schedule|notify|pay|transfer|void|capture|release|ship|order)(_|$)/i;
@@ -72,7 +73,7 @@ function fixtureList(f: unknown): { match?: Record<string, unknown>; returns?: u
 export function fakeWorld(fixtures: Record<string, unknown>, tools: { name: string; inputSchema?: any }[]) {
   const names = new Set(tools.map((t) => t.name));
   const keyed = new Set(tools.filter((t) => t.inputSchema?.properties?.idempotency_key).map((t) => t.name));
-  const calls: { tool: string; args: Record<string, any> }[] = [];
+  const calls: { tool: string; args: Record<string, any>; result?: unknown }[] = [];
   const done = new Map<string, unknown>(); // idempotency_key -> first result (like the real services)
   let n = 0;
   let approvals = 0; // approval ids are numbered on their own: AP-1 for the first request, as the examiner is told
@@ -82,13 +83,15 @@ export function fakeWorld(fixtures: Record<string, unknown>, tools: { name: stri
       if (!names.has(tool)) throw new Error(`${tool}: unknown tool`);
       const k = args.idempotency_key ? `${tool}|${args.idempotency_key}` : null;
       if (k && done.has(k)) return structuredClone(done.get(k)); // a repeat: no second side effect
-      calls.push({ tool, args });
+      const entry: { tool: string; args: Record<string, any>; result?: unknown } = { tool, args };
+      calls.push(entry);
       const { idempotency_key: _i, ...plain } = args;
       for (const e of fixtureList(fixtures[tool] ?? [])) {
         if (e.match && !matches(e.match, plain)) continue;
         if (e.error) throw new Error(`${tool}: ${e.error}`);
         const out = structuredClone(e.returns ?? { ok: true });
         if (k) done.set(k, out);
+        entry.result = out;
         return out;
       }
       if (keyed.has(tool) || MUTATING.test(tool)) {
@@ -96,9 +99,11 @@ export function fakeWorld(fixtures: Record<string, unknown>, tools: { name: stri
         const out: Record<string, unknown> = { ok: true, id: `${tool}-${n}` };
         if (/approval/.test(tool)) Object.assign(out, { approval_id: `AP-${++approvals}`, status: "pending" });
         if (k) done.set(k, out);
+        entry.result = out;
         return out;
       }
       // A read the check gave no data for: an empty answer (the check did not care about it).
+      entry.result = {};
       return {};
     },
   };
@@ -144,11 +149,13 @@ export async function runChecks(srcDir: string, spec: { tools: any[]; mold: any;
     const runs = c.critical ? 2 : 1;
     const failures: string[] = [];
     const outcomes: string[] = [];
+    let lastTrace = "";
     for (let run = 1; run <= runs; run++) {
       const state = await mkdtemp(path.join(tmpdir(), "gate-"));
       const world = fakeWorld(c.world ?? {}, spec.tools);
       const app = frame.createRuntime({ version: "gate", mold: spec.mold, world, tools: spec.tools, stateDir: state, llm, logic, deadlineMs: 45000 });
       const trace: string[] = [];
+      const appTrace: string[] = [];
       for (let i = 0; i < c.steps.length; i++) {
         const s = c.steps[i];
         const before = world.calls.length;
@@ -165,13 +172,19 @@ export async function runChecks(srcDir: string, spec: { tools: any[]; mold: any;
           failures.push(`step ${i + 1}: threw ${String(err).slice(0, 300)}`);
         }
         const made = world.calls.slice(before);
+        appTrace.push(
+          `${s.deliver ? `delivery ${s.deliver.kind} ${JSON.stringify(s.deliver.payload).slice(0, 300)}` : `event ${s.event?.type} ${JSON.stringify(s.event?.data).slice(0, 300)}`} (virtual time ${s.deliver?.virtual_now ?? c.virtual_now ?? "?"})\n` +
+            made.map((m) => `  ${m.tool}(${JSON.stringify({ ...m.args, idempotency_key: undefined }).slice(0, 300)}) -> ${JSON.stringify(m.result ?? null).slice(0, 700)}`).join("\n") +
+            `\n  returned status: ${status ?? "-"}`,
+        );
         trace.push(`${status ?? "-"}:${made.map((m) => `${m.tool}${JSON.stringify(m.args)}`).join(",")}`);
         for (const f of compare(s.expect, status, made)) failures.push(`step ${i + 1}${runs > 1 ? ` (run ${run})` : ""}: ${f}`);
       }
       outcomes.push(trace.join(" | ").replace(/"idempotency_key":"[^"]*",?/g, ""));
+      if (run === 1) lastTrace = appTrace.join("\n");
     }
     if (runs > 1 && outcomes[0] !== outcomes[1]) failures.push(`not consistent: the second run decided differently`);
-    results.push({ id: c.id, title: c.title, rules: c.rules ?? [], critical: !!c.critical, passed: failures.length === 0, failures: [...new Set(failures)], runs });
+    results.push({ id: c.id, title: c.title, rules: c.rules ?? [], critical: !!c.critical, passed: failures.length === 0, failures: [...new Set(failures)], runs, ...(failures.length ? { trace: lastTrace.slice(0, 3000) } : {}) });
   }
   return { compile_error: null, results };
 }
