@@ -1,7 +1,15 @@
 import { spawn } from "node:child_process";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { build } from "./builder.js";
+import { appLlm } from "./app-llm.js";
+import { build, commitProduct } from "./builder.js";
+import { buildWithGate, type GateScore } from "./build-logic.js";
+import { readChange } from "./change.js";
+import { examine } from "./examiner.js";
+import { interview } from "./interview.js";
+import type { Models } from "./models.js";
+import type { Mold as Mold2 } from "./mold.js";
+import { probe, samplesText } from "./probe.js";
 import type { AppInstance, Deployments } from "./deploy.js";
 import { applyChange, buildMold, discover, type Mold } from "./discovery.js";
 import type { GitHubApp } from "./github.js";
@@ -23,6 +31,8 @@ export interface FactoryDeps {
   github: GitHubApp | null;
   transport: "relay" | "https";
   publicUrl: string | null; // https transport only: where webhooks reach us
+  models: Models | null; // null: the interim's template path (no model)
+  gateReleaseBest?: boolean; // release the best build even if the gate did not pass (recorded)
 }
 
 export class Factory {
@@ -42,7 +52,11 @@ export class Factory {
       const prev = this.queues.get(order.product_id) ?? Promise.resolve();
       const next = prev
         .catch(() => {})
-        .then(() => (order.kind === "new_product" ? this.newProduct(order) : this.change(order)))
+        .then(() =>
+          this.d.models
+            ? order.kind === "new_product" ? this.newProductGeneric(order) : this.changeGeneric(order)
+            : order.kind === "new_product" ? this.newProduct(order) : this.change(order),
+        )
         .catch(async (err) => {
           console.error(`Order ${order.order_id} failed:`, err);
           await this.d.orders.update(order.key, { state: "failed", note: String(err instanceof Error ? err.message : err).slice(0, 300) });
@@ -90,6 +104,17 @@ export class Factory {
     const tools = await world.listTools().catch(() => [] as { name: string; inputSchema?: unknown }[]);
     const names = tools.length ? new Set(tools.map((t) => t.name)) : undefined;
     await this.d.records.event({ type: "world_tools", token: "app", product_id: order.product_id, version, tools: tools.map((t) => ({ name: t.name, input: t.inputSchema })) });
+    if ((mold as any).format === "mold/2") {
+      return mod.createApp({
+        version,
+        mold,
+        world,
+        tools: tools.map((t) => ({ name: t.name, inputSchema: t.inputSchema })),
+        stateDir: path.join(this.productDir(order.product_id), "state"),
+        llm: this.d.models ? appLlm(this.d.models) : null,
+        deadlineMs: 50000,
+      }) as AppInstance;
+    }
     const app = mod.createApp({
       version,
       policy: mold.policy,
@@ -250,5 +275,160 @@ export class Factory {
     const done = await world.call("report_change_live", { order_id: order.order_id, version, commit_sha: b.commitSha });
     await this.d.records.event({ type: "report_change_live", ...base, version, commit: b.commitSha, result: done });
     await this.d.orders.update(order.key, { state: "live", stage: null, note: `Change live as ${version}.`, release: version });
+  }
+
+  // ================= the generic path: any client, models write the app =================
+
+  private gateText(s: GateScore) {
+    return s.compile_error ? `did not load (${s.compile_error.split("\n")[0].slice(0, 120)})` : `${s.passed}/${s.total} checks passed, ${s.critical_failed} critical failed: ${s.gate_passed ? "PASSED" : "NOT PASSED"}`;
+  }
+
+  private async conversation(order: OrderRecord) {
+    return async (e: Record<string, unknown>) => this.d.records.conversation(order.product_id, { at: new Date().toISOString(), order_id: order.order_id, ...e });
+  }
+
+  private async newProductGeneric(order: OrderRecord): Promise<void> {
+    const base = { product_id: order.product_id, order_id: order.order_id, run_id: order.run_id };
+    const world = this.factoryWorld(order);
+    if (!world.isReal) {
+      await this.set(order, "live", null, "Synthetic world (contract check): nothing built.");
+      return;
+    }
+    const models = this.d.models!;
+    const version = "1.0.0";
+    const dir = this.productDir(order.product_id);
+    const workDir = path.join(dir, "repo");
+    await mkdir(workDir, { recursive: true });
+    const record = await this.conversation(order);
+    const tools = await world.listTools().catch(() => []);
+    await this.d.records.event({ type: "world_tools", token: "factory", product_id: order.product_id, tools: tools.map((t) => ({ name: t.name, input: t.inputSchema })) });
+
+    await this.set(order, "discovering", "analyse", "Asking the client's people.");
+    const found = await stage(this.d.records, base, "discover", "interview", async () => {
+      const r = await interview({ world, models, request: order.request_text, clientName: order.client_name, productId: order.product_id, version, record, log: (m) => console.log(`[${order.order_id}] ${m}`) });
+      return { value: r, note: `${r.answers.length} answers from ${r.people.length} people; ${r.mold.rules.length} rules, ${r.mold.defaults.length} defaults. ${r.notes.join(" | ").slice(0, 500)}`, model: r.use.models.join(" + "), tokens: r.use.tokens };
+    });
+    const mold = found.mold;
+    await writeFile(path.join(dir, "mold.json"), JSON.stringify(mold, null, 2));
+    await writeFile(path.join(workDir, "mold.json"), JSON.stringify(mold, null, 2) + "\n");
+
+    await this.set(order, "building", "plan", "Reading sample data from the practice systems.");
+    const hints = [order.request_text, ...found.answers.map((a) => a.answer)].join("\n");
+    const p = await stage(this.d.records, base, "probe", "read-only-probe", async () => {
+      const r = await probe({ world, tools, mold, hints, models, record });
+      return { value: r, note: `${r.samples.filter((x) => x.ok).length} samples read`, model: r.model, tokens: r.tokens };
+    });
+    const samples = samplesText(p.samples);
+    await writeFile(path.join(dir, "samples.txt"), samples);
+
+    await this.set(order, "building", "plan", "The examiner is writing checks from the rules.");
+    const ex = await stage(this.d.records, base, "examine", "examiner", async () => {
+      const r = await examine({ mold, tools, samples, models, record });
+      return { value: r, note: `${r.checks.length} checks; rules without a check: ${r.uncovered.join(", ") || "none"}; dropped: ${r.dropped.length}`, model: r.model, tokens: r.tokens };
+    });
+    await mkdir(path.join(dir, "checks"), { recursive: true });
+    await writeFile(path.join(dir, "checks", `${version}.json`), JSON.stringify(ex.checks, null, 2));
+
+    await this.set(order, "building", "implement", "The builder is writing the app.");
+    const b = await stage(this.d.records, base, "implement", "builder+gate", async () => {
+      const r = await buildWithGate({ harnessRoot: this.d.harnessRoot, workDir, gateDir: path.join(dir, "gate", version), checks: ex.checks, mold, tools, samples, models, record });
+      return { value: r, note: `${r.rounds} fix rounds; gate: ${this.gateText(r.score)}`, model: r.model, tokens: r.tokens, outcome: r.score.gate_passed ? "ok" : "gate-not-passed" };
+    });
+    await this.d.records.event({ type: "gate", product_id: order.product_id, order_id: order.order_id, version, passed: b.score.gate_passed, summary: this.gateText(b.score), failed: b.score.results.filter((r) => !r.passed).map((r) => ({ id: r.id, rules: r.rules, failures: r.failures.slice(0, 3) })) });
+    if (!b.score.gate_passed && !this.d.gateReleaseBest) throw new Error(`Gate not passed for ${version}: ${this.gateText(b.score)}`);
+
+    const c = await stage(this.d.records, base, "commit", "github-app", async () => {
+      const r = await commitProduct({ workDir, mold, version, runId: order.run_id, orderId: order.order_id, changeSummary: `first build for ${order.client_name}`, gateSummary: this.gateText(b.score), github: this.d.github, repoName: order.product_id });
+      return { value: r, commit: r.commitSha, note: r.repoUrl || "no GitHub configured: local repo only" };
+    });
+    const releaseDir = await this.snapshot(order, version, workDir);
+
+    await this.set(order, "deploying", "deploy", `Starting version ${version}.`);
+    await stage(this.d.records, base, "deploy", "local-deploy", async () => {
+      await this.d.deployments.start(order.product_id, version, releaseDir, (mod) => this.appForSync(order, mold, version, mod, tools));
+      await this.d.deployments.switchTo(order.product_id, version);
+      return { value: null, commit: c.commitSha, note: `${version} live` };
+    });
+
+    const rel = this.release(order, version, c, `Mold ${mold.mold_version}: ${mold.rules.length} rules from ${found.answers.length} answers, ${mold.defaults.length} defaults marked. Gate: ${this.gateText(b.score)}.`);
+    const done = await world.call("mark_build_complete", { order_id: order.order_id, release: rel });
+    await this.d.records.event({ type: "mark_build_complete", ...base, version, commit: c.commitSha, result: done });
+    await this.d.orders.update(order.key, { state: "live", stage: null, note: `Version ${version} is live.`, release: version });
+  }
+
+  private async changeGeneric(order: OrderRecord): Promise<void> {
+    const base = { product_id: order.product_id, order_id: order.order_id, run_id: order.run_id };
+    const world = this.factoryWorld(order);
+    if (!world.isReal) {
+      await this.set(order, "live", null, "Synthetic world (contract check): change accepted, nothing built.");
+      return;
+    }
+    const models = this.d.models!;
+    const dir = this.productDir(order.product_id);
+    const workDir = path.join(dir, "repo");
+    const record = await this.conversation(order);
+    const previous: Mold2 = JSON.parse(await readFile(path.join(dir, "mold.json"), "utf8"));
+    const live = (this.d.deployments.liveApp(order.product_id)?.version ?? "1.0.0").split(".").map(Number);
+    const version = `${live[0]}.${(live[1] ?? 0) + 1}.0`;
+    const tools = await world.listTools().catch(() => []);
+    const samples = await readFile(path.join(dir, "samples.txt"), "utf8").catch(() => "(no samples)");
+    const prevChecks = JSON.parse(await readFile(path.join(dir, "checks", `${previous.mold_version}.json`), "utf8").catch(() => "[]"));
+
+    await this.set(order, "discovering", "analyse", "Reading the change order.");
+    const ch = await stage(this.d.records, base, "plan", "change-reader", async () => {
+      const r = await readChange({ mold: previous, orderId: order.order_id, text: order.request_text, version, models });
+      await record({ type: "change_order", text: order.request_text, summary: r.summary, changed: r.changed, removed: r.removed });
+      return { value: r, note: `${r.summary} (changed ${r.changed.join(", ") || "none"}; removed ${r.removed.join(", ") || "none"})`, model: r.model, tokens: r.tokens };
+    });
+    const mold = ch.mold;
+
+    await this.set(order, "building", "plan", "The examiner is updating the checks.");
+    const ex = await stage(this.d.records, base, "examine", "examiner", async () => {
+      const r = await examine({ mold, tools, samples, models, previous: prevChecks, changedRules: [...ch.changed, ...ch.removed], record });
+      return { value: r, note: `${r.checks.length} checks (${r.checks.length - prevChecks.length >= 0 ? "+" : ""}${r.checks.length - prevChecks.length}); uncovered: ${r.uncovered.join(", ") || "none"}`, model: r.model, tokens: r.tokens };
+    });
+    await mkdir(path.join(dir, "checks"), { recursive: true });
+    await writeFile(path.join(dir, "checks", `${version}.json`), JSON.stringify(ex.checks, null, 2));
+
+    await this.set(order, "building", "implement", `Building version ${version}.`);
+    const previousCode = await readFile(path.join(workDir, "src", "logic.ts"), "utf8");
+    const b = await stage(this.d.records, base, "implement", "builder+gate", async () => {
+      const r = await buildWithGate({ harnessRoot: this.d.harnessRoot, workDir, gateDir: path.join(dir, "gate", version), checks: ex.checks, mold, tools, samples, models, previousCode, changeNote: `${order.request_text}\n(Read as: ${ch.summary})`, record });
+      return { value: r, note: `${r.rounds} fix rounds; gate: ${this.gateText(r.score)}`, model: r.model, tokens: r.tokens, outcome: r.score.gate_passed ? "ok" : "gate-not-passed" };
+    });
+    await this.d.records.event({ type: "gate", product_id: order.product_id, order_id: order.order_id, version, passed: b.score.gate_passed, summary: this.gateText(b.score) });
+    if (!b.score.gate_passed && !this.d.gateReleaseBest) throw new Error(`Gate not passed for ${version}: ${this.gateText(b.score)}`);
+    await writeFile(path.join(dir, "mold.json"), JSON.stringify(mold, null, 2));
+    await writeFile(path.join(workDir, "mold.json"), JSON.stringify(mold, null, 2) + "\n");
+
+    const c = await stage(this.d.records, base, "commit", "github-app", async () => {
+      const r = await commitProduct({ workDir, mold, version, runId: order.run_id, orderId: order.order_id, changeSummary: `change order: ${ch.summary}`, gateSummary: this.gateText(b.score), github: this.d.github, repoName: order.product_id });
+      return { value: r, commit: r.commitSha };
+    });
+    const releaseDir = await this.snapshot(order, version, workDir);
+
+    await this.set(order, "deploying", "deploy", `Starting ${version} beside the live version.`);
+    await stage(this.d.records, base, "deploy", "blue-green", async () => {
+      await this.d.deployments.start(order.product_id, version, releaseDir, (mod) => this.appForSync(order, mold, version, mod, tools));
+      await this.d.deployments.switchTo(order.product_id, version);
+      return { value: null, commit: c.commitSha, note: `switched live to ${version}` };
+    });
+    const done = await world.call("report_change_live", { order_id: order.order_id, version, commit_sha: c.commitSha });
+    await this.d.records.event({ type: "report_change_live", ...base, version, commit: c.commitSha, result: done });
+    await this.d.orders.update(order.key, { state: "live", stage: null, note: `Change live as ${version}.`, release: version });
+  }
+
+  // A running app for one version of a generic product (frame + logic).
+  private appForSync(order: OrderRecord, mold: Mold2, version: string, mod: any, tools: { name: string; inputSchema?: unknown }[]): AppInstance {
+    const world = new WorldClient(order.world.mcp_url, order.world.app_token, path.join(this.d.records.dir, "world-calls.jsonl"), `app:${order.product_id}@${version}`);
+    return mod.createApp({
+      version,
+      mold,
+      world,
+      tools: tools.map((t) => ({ name: t.name, inputSchema: t.inputSchema })),
+      stateDir: path.join(this.productDir(order.product_id), "state"),
+      llm: this.d.models ? appLlm(this.d.models) : null,
+      deadlineMs: 50000,
+    }) as AppInstance;
   }
 }

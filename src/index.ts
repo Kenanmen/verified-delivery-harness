@@ -12,6 +12,8 @@ import { OrderStore } from "./orders.js";
 import { Records } from "./records.js";
 import { startRelay, type WebhookEvent } from "./relay.js";
 import { HarnessRouter } from "./router.js";
+import { Models, ROLES } from "./models.js";
+import { appendFile, mkdir } from "node:fs/promises";
 import { registerTools } from "./tools.js";
 import { TrafficChannel } from "./traffic.js";
 
@@ -39,10 +41,33 @@ const records = new Records(path.join(dataDir, "records"));
 const deployments = new Deployments(dataDir);
 const ghConfig = githubConfigFromEnv();
 const github = ghConfig ? new GitHubApp(ghConfig) : null;
+// Models: with keys set, the generic path (models discover, build and check).
+// HARNESS_BUILDER=template keeps the interim's refund-desk template path.
+let models: Models | null = null;
+if (process.env.HARNESS_BUILDER !== "template") {
+  try {
+    const callLog = path.join(dataDir, "records", "model-calls.jsonl");
+    await mkdir(path.dirname(callLog), { recursive: true });
+    const onCall = (e: unknown) => appendFile(callLog, JSON.stringify(e) + "\n").catch(() => {});
+    if (process.env.HARNESS_FAKE_MODELS === "bakery") {
+      // Offline wiring test only: scripted answers instead of real models.
+      const { scriptedFetch } = await import("../checks/fake-clients/bakery-scripted.js");
+      const fake = { GEMINI_API_KEY: "x", NVIDIA_API_KEY: "x", GROQ_API_KEY: "x", OPENROUTER_API_KEY: "x" };
+      const { loadProviders, loadRouting } = await import("./models.js");
+      const providers = loadProviders(fake);
+      models = new Models(providers, loadRouting(fake, providers), { fetch: scriptedFetch(), onCall });
+    } else models = Models.fromEnv(process.env, onCall);
+    for (const role of ROLES) console.log(`model ${role}: ${models.routing[role].map((m) => `${m.provider}:${m.model}`).join(" then ")}`);
+  } catch (err) {
+    console.error(`No models (${err instanceof Error ? err.message : err}); using the template path.`);
+  }
+}
 const factory = new Factory({
   harnessRoot, dataDir, orders, records, deployments, github,
   transport: relayKey ? "relay" : "https",
   publicUrl,
+  models,
+  gateReleaseBest: process.env.GATE_RELEASE_BEST !== "0",
 });
 const traffic = new TrafficChannel(deliveryStore, new HarnessRouter(orders, deployments));
 
@@ -51,8 +76,8 @@ const HARNESS_INFO: HarnessInfo = {
   name: "verified-delivery-harness",
   version: "0.2.0",
   repo_url: process.env.HARNESS_REPO_URL ?? "",
-  harnesses: ["fixed-questions", "template-builder", "fixed-checks"], // interim: no coding agent yet
-  models: [], // interim: no model is used anywhere
+  harnesses: models ? ["interview", "read-only-probe", "examiner", "builder+gate", "change-reader"] : ["fixed-questions", "template-builder", "fixed-checks"],
+  models: models ? [...new Set(Object.values(models.routing).flat().map((m) => `${m.provider}:${m.model}`))] : [],
 };
 const handlers = createHandlers({ info: HARNESS_INFO, orders, traffic, onNewOrder: (id) => factory.start(id) });
 

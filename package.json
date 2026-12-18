@@ -10,7 +10,7 @@
     "check:orders": "tsx --env-file-if-exists=.env scripts/check-orders.ts",
     "check:deliver": "tsx --env-file-if-exists=.env scripts/check-deliver.ts",
     "check:traffic": "tsx scripts/check-traffic.ts",
-    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic && npm run check:models-offline",
+    "check": "npm run check:auth && npm run check:orders && npm run check:deliver && npm run check:traffic && npm run check:models-offline && npm run check:discovery-offline",
     "gate": "tsx checks/refund-desk/run.ts",
     "e2e": "tsx scripts/e2e.ts",
     "start": "tsx --env-file-if-exists=.env src/index.ts",
@@ -18,7 +18,10 @@
     "check:github": "tsx --env-file-if-exists=.env scripts/check-github.ts",
     "dry-run": "tsx --env-file-if-exists=.env scripts/dry-run.ts",
     "check:models": "tsx --env-file-if-exists=.env scripts/check-models.ts",
-    "check:models-offline": "tsx scripts/check-models-offline.ts"
+    "check:models-offline": "tsx scripts/check-models-offline.ts",
+    "check:discovery": "tsx --env-file-if-exists=.env scripts/check-discovery.ts",
+    "check:discovery-offline": "tsx scripts/check-discovery-offline.ts",
+    "e2e:bakery": "tsx --env-file-if-exists=.env scripts/e2e-bakery.ts"
   },
   "keywords": [],
   "author": "",

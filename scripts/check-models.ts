@@ -38,7 +38,7 @@ for (const [role, chain] of Object.entries(routing)) {
     if (done.has(k)) continue;
     done.add(k);
     // A one-model routing so this tests exactly this model, with no fallback.
-    const one = new Models(providers, { discovery: [ref], builder: [ref], examiner: [ref] });
+    const one = new Models(providers, { discovery: [ref], writer: [ref], builder: [ref], examiner: [ref], app: [ref] });
     try {
       const r = await one.chat({ role: "builder", messages: [{ role: "user", content: 'Reply with exactly: {"hello":"world"}' }], json: true, maxTokens: 2000, timeoutMs: 90000 });
       console.log(`PASS  ${role.padEnd(9)} ${k}  ${r.ms} ms  ${r.tokens_out} tokens out  "${r.text.trim().slice(0, 40)}"`);

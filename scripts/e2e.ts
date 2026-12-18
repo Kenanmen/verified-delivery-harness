@@ -34,7 +34,7 @@ const world = startFakeWorld(WORLD_PORT, {
 
 const dataDir = await mkdtemp(path.join(tmpdir(), "e2e-harness-"));
 const harness = spawn(process.execPath, [...process.execArgv, "src/index.ts"], {
-  env: { ...process.env, PORT: String(HARNESS_PORT), SIMHOURS_SIGNING_SECRET: secret, HARNESS_DATA_DIR: dataDir, HARNESS_ALLOW_HTTP_WORLD: "1", PUBLIC_URL: `http://localhost:${HARNESS_PORT}`, GITHUB_APP_ID: "" },
+  env: { ...process.env, PORT: String(HARNESS_PORT), SIMHOURS_SIGNING_SECRET: secret, HARNESS_DATA_DIR: dataDir, HARNESS_BUILDER: "template", HARNESS_ALLOW_HTTP_WORLD: "1", PUBLIC_URL: `http://localhost:${HARNESS_PORT}`, GITHUB_APP_ID: "" },
 });
 let harnessLog = "";
 harness.stdout.on("data", (b) => (harnessLog += b));

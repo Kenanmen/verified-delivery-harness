@@ -1,5 +1,5 @@
 // Offline checks for the model client: no network, a fake provider instead.
-import { Models, loadProviders, loadRouting, parseChain, extractJson, type Routing } from "../src/models.js";
+import { Models, loadProviders, loadRouting, parseChain, extractJson, estimateTokens, type Routing } from "../src/models.js";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = "") {
@@ -45,6 +45,8 @@ check("a missing key drops only that model", noGroq.builder.every((m) => m.provi
 
 const r: Routing = {
   discovery: [{ provider: "openrouter", model: "d1" }],
+  writer: [{ provider: "openrouter", model: "d1" }],
+  app: [{ provider: "openrouter", model: "d1" }],
   builder: [{ provider: "gemini", model: "b1" }, { provider: "groq", model: "b2" }],
   examiner: [{ provider: "nvidia", model: "e1" }],
 };
@@ -96,6 +98,83 @@ const r: Routing = {
   await m.chat({ role: "builder", messages: [{ role: "user", content: "1" }] });
   const err = await throws(() => m.chat({ role: "builder", messages: [{ role: "user", content: "2" }] }));
   check("call budget stops further calls", !!err && /budget/.test(err) && seen.length === 1);
+}
+
+// 10b. A long rate-limit wait cools the model down: the next call skips it.
+{
+  const seen: string[] = [];
+  const f = (async (_u: string, init: RequestInit) => {
+    const model = JSON.parse(String(init.body)).model;
+    seen.push(model);
+    if (model === "b1") return new Response('{"error":{"message":"Rate limit reached. Please try again in 45.2s"}}', { status: 429 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+  }) as typeof fetch;
+  const m = new Models(providers, r, { fetch: f, sleep: noSleep });
+  const a = await m.chat({ role: "builder", messages: [{ role: "user", content: "1" }] });
+  const b = await m.chat({ role: "builder", messages: [{ role: "user", content: "2" }] });
+  check("long 429 wait: falls back at once, then skips the cooling model", a.model === "b2" && b.model === "b2" && seen.join(",") === "b1,b2,b2", seen.join(","));
+}
+
+// 10c. Size-aware routing: a request too big for a model's per-request limit skips it.
+{
+  const seen: string[] = [];
+  const f = (async (_u: string, init: RequestInit) => {
+    seen.push(JSON.parse(String(init.body)).model);
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+  }) as typeof fetch;
+  const rr: Routing = { ...r, discovery: [{ provider: "groq", model: "openai/gpt-oss-120b" }, { provider: "gemini", model: "g" }] };
+  const m = new Models(providers, rr, { fetch: f, sleep: noSleep });
+  const small = await m.chat({ role: "discovery", maxTokens: 2000, messages: [{ role: "user", content: "x".repeat(4000) }] });
+  const big = await m.chat({ role: "discovery", maxTokens: 2000, messages: [{ role: "user", content: "x".repeat(30000) }] });
+  const huge = await m.chat({ role: "discovery", maxTokens: 12000, messages: [{ role: "user", content: "short" }] });
+  check("small request goes to Groq", small.model === "openai/gpt-oss-120b", `~${estimateTokens([{ role: "user", content: "x".repeat(4000) }], 2000)} tokens`);
+  check("long prompt skips Groq's 8,000 limit", big.model === "g", `~${estimateTokens([{ role: "user", content: "x".repeat(30000) }], 2000)} tokens`);
+  check("large max_tokens alone skips Groq", huge.model === "g");
+}
+
+// 10d. A "Limit 8000, Requested 9500" error teaches the model's limit.
+{
+  const seen: string[] = [];
+  const log: any[] = [];
+  const f = (async (_u: string, init: RequestInit) => {
+    const model = JSON.parse(String(init.body)).model;
+    seen.push(model);
+    if (model === "b1") return new Response('{"error":{"message":"Request too large for model on tokens per minute (TPM): Limit 6000, Requested 6900, please reduce your message size"}}', { status: 413 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }], usage: { prompt_tokens: 3, completion_tokens: 1 } }), { status: 200, headers: { "x-ratelimit-remaining-requests": "97" } });
+  }) as typeof fetch;
+  const m = new Models(providers, r, { fetch: f, sleep: noSleep, onCall: (e) => void log.push(e) });
+  await m.chat({ role: "builder", label: "first", maxTokens: 6000, messages: [{ role: "user", content: "hi" }] });
+  await m.chat({ role: "builder", label: "second", maxTokens: 6000, messages: [{ role: "user", content: "hi" }] });
+  check("too-large error: no retry, falls back, limit learned, next call skips it", seen.join(",") === "b1,b2,b2" && (m.requestLimits.get("gemini:b1") ?? 0) < 6000, seen.join(","));
+  check("every call is logged with its outcome and requests left", log.length === 3 && log[0].outcome.startsWith("413") && log[1].remaining_requests === "97" && log[2].label === "second");
+}
+
+// 10e. Pacing: a second big request inside the same minute waits for room instead of hitting 429.
+{
+  const waits: number[] = [];
+  const f = (async () => new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 })) as typeof fetch;
+  const rr: Routing = { ...r, discovery: [{ provider: "groq", model: "openai/gpt-oss-120b" }] };
+  const m = new Models(providers, rr, { fetch: f, sleep: async (ms) => void waits.push(ms) });
+  const msg = [{ role: "user" as const, content: "x".repeat(7000) }]; // ~4,000 tokens with 2,000 answer room
+  await m.chat({ role: "discovery", maxTokens: 2000, messages: msg });
+  await m.chat({ role: "discovery", maxTokens: 2000, messages: msg }); // 8,000 in a minute: just fits or waits
+  await m.chat({ role: "discovery", maxTokens: 2000, messages: msg }); // must wait
+  check("pacing waits for room in Groq's minute instead of sending into a 429", waits.length >= 1 && waits.every((w) => w > 50000 && w <= 60500), waits.map((w) => Math.round(w / 1000) + "s").join(","));
+}
+
+// 10f. Every model briefly overloaded: the whole chain is tried again after a pause.
+{
+  const waits: number[] = [];
+  let n = 0;
+  const f = (async () => (++n <= 4 ? new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand"}}', { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }))) as typeof fetch;
+  const m = new Models(providers, r, { fetch: f, sleep: async (ms) => void waits.push(ms) });
+  const out = await m.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] });
+  check("all models overloaded: pause, then the chain again", out.text === "ok" && waits.includes(10000), waits.join(","));
+  let k = 0;
+  const bad = (async () => (++k, new Response('{"error":"bad key"}', { status: 401 }))) as typeof fetch;
+  const m2 = new Models(providers, r, { fetch: bad, sleep: async (ms) => void waits.push(ms) });
+  const err = await throws(() => m2.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] }));
+  check("bad keys are not retried as a whole", !!err && k === 2, `${k} calls`);
 }
 
 // 11. JSON extraction from fenced and chatty answers.

@@ -8,8 +8,11 @@
 // Rule from the brief: the examiner must be a different model from the builder,
 // so no model may appear in both chains. loadRouting() refuses such a setup.
 
-export type Role = "discovery" | "builder" | "examiner";
-export const ROLES: Role[] = ["discovery", "builder", "examiner"];
+// "writer" writes long documents from discovery (the mold): it needs a big context,
+// so it goes to a model with large free limits first.
+// "app" reads customer text inside a running app: small, fast, cached per input.
+export type Role = "discovery" | "writer" | "builder" | "examiner" | "app";
+export const ROLES: Role[] = ["discovery", "writer", "builder", "examiner", "app"];
 
 export interface Provider {
   name: string;
@@ -42,9 +45,12 @@ export interface ChatResult {
 // Main model first, then fallbacks. Overridable per role in .env, e.g.
 // MODEL_BUILDER=gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b
 export const DEFAULT_ROUTING: Record<Role, string> = {
-  discovery: "groq:openai/gpt-oss-120b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  discovery: "groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  // NVIDIA's Nemotron is a second big-context model, so a busy Gemini cannot stop the mold.
+  writer: "gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,groq:openai/gpt-oss-120b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
   builder: "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-20b",
   examiner: "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  app: "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
 };
 
 export function loadProviders(env: NodeJS.ProcessEnv = process.env): Record<string, Provider> {
@@ -94,6 +100,10 @@ export class ModelError extends Error {
 
 export interface ChatOptions {
   role: Role;
+  label?: string; // what the call is for, in the call log
+  // Pauses before trying the whole chain again when every model fails for a passing
+  // reason. Build work can wait out a spike; live traffic (short deadlines) cannot.
+  pauses?: number[];
   messages: ChatMessage[];
   json?: boolean; // ask for a JSON object back
   maxTokens?: number;
@@ -103,53 +113,160 @@ export interface ChatOptions {
 
 type Fetch = typeof fetch;
 
+// The most tokens one request may use, per model, where a provider counts the
+// prompt AND the requested max_tokens against a per-minute limit. A request
+// bigger than this can never succeed on that model, so it is sent elsewhere.
+// Groq's free tier: 8,000 tokens per minute for gpt-oss. More are learned from
+// errors such as "Limit 8000, Requested 9500".
+export const DEFAULT_REQUEST_LIMITS: Record<string, number> = {
+  "groq:openai/gpt-oss-120b": 8000,
+  "groq:openai/gpt-oss-20b": 8000,
+};
+
+// About 3.5 characters per token for English and JSON; rounded up to be safe.
+export function estimateTokens(messages: ChatMessage[], maxTokens: number): number {
+  const chars = messages.reduce((n, m) => n + m.content.length, 0);
+  return Math.ceil(chars / 3.5) + 20 * messages.length + maxTokens;
+}
+
+export interface CallLogEntry {
+  at: string;
+  role: Role;
+  label?: string;
+  provider: string;
+  model: string;
+  est_tokens: number;
+  tokens_in: number;
+  tokens_out: number;
+  ms: number;
+  outcome: string;
+  remaining_requests?: string | null; // Groq: requests left today
+}
+
 export class Models {
   calls = 0;
   tokens = 0;
+  // A model that said "rate limited, wait N s" is skipped until then, so later
+  // calls go straight to the next model instead of waiting on it again.
+  private readonly coolUntil = new Map<string, number>();
+  readonly requestLimits = new Map<string, number>(Object.entries(DEFAULT_REQUEST_LIMITS));
+  // Tokens sent to each limited model in the last minute, so we pace ourselves
+  // under its per-minute limit instead of hitting it and being told to wait.
+  private readonly sent = new Map<string, { t: number; tokens: number }[]>();
+
+  // How long to wait before `est` more tokens fit in this model's minute (0 = now).
+  private paceWait(ref: ModelRef, est: number): number {
+    const limit = this.requestLimits.get(key(ref));
+    if (!limit) return 0;
+    const now = Date.now();
+    const win = (this.sent.get(key(ref)) ?? []).filter((x) => now - x.t < 60000);
+    this.sent.set(key(ref), win);
+    let used = win.reduce((n, x) => n + x.tokens, 0);
+    if (used + est <= limit) return 0;
+    for (const x of win) {
+      used -= x.tokens;
+      if (used + est <= limit) return x.t + 60000 - now + 250;
+    }
+    return 60000;
+  }
 
   constructor(
     readonly providers: Record<string, Provider>,
     readonly routing: Routing,
-    private readonly opts: { fetch?: Fetch; sleep?: (ms: number) => Promise<void>; maxCalls?: number } = {},
+    private readonly opts: { fetch?: Fetch; sleep?: (ms: number) => Promise<void>; maxCalls?: number; onCall?: (e: CallLogEntry) => void | Promise<void> } = {},
   ) {}
 
-  static fromEnv(env: NodeJS.ProcessEnv = process.env) {
+  static fromEnv(env: NodeJS.ProcessEnv = process.env, onCall?: (e: CallLogEntry) => void | Promise<void>) {
     const providers = loadProviders(env);
-    return new Models(providers, loadRouting(env, providers), { maxCalls: Number(env.MODEL_MAX_CALLS || 0) || undefined });
+    return new Models(providers, loadRouting(env, providers), { maxCalls: Number(env.MODEL_MAX_CALLS || 0) || undefined, onCall });
   }
 
   // Tries each model in the role's chain. A retryable failure (rate limit, 5xx,
   // timeout, network) gets one short wait and one more try on the same model,
   // then moves to the next model. Other failures (bad key, bad request) move on at once.
+  // When every model fails for a passing reason (rate limit, overload, timeout),
+  // the whole chain is tried again after a pause: such errors clear in seconds.
   async chat(o: ChatOptions): Promise<ChatResult> {
+    const sleep = this.opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    const pauses = o.pauses ?? [10000, 30000, 60000];
+    for (let pass = 0; ; pass++) {
+      try {
+        return await this.chatOnce(o);
+      } catch (err) {
+        if (!(err instanceof ModelError) || !err.retryable || pass >= pauses.length) throw err;
+        await sleep(pauses[pass]);
+      }
+    }
+  }
+
+  private async chatOnce(o: ChatOptions): Promise<ChatResult> {
     const chain = this.routing[o.role];
     const attempts: ChatResult["attempts"] = [];
     const sleep = this.opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+    let allPassing = true;
     let last: unknown = null;
-    for (const ref of chain) {
+    const now = Date.now();
+    const est = estimateTokens(o.messages, o.maxTokens ?? 8192);
+    // Models that could never take a request this big are skipped (unless none can).
+    const fits = chain.filter((m) => (this.requestLimits.get(key(m)) ?? Infinity) >= est);
+    const sized = fits.length ? fits : chain;
+    if (sized.length < chain.length) attempts.push(...chain.filter((m) => !sized.includes(m)).map((m) => ({ ...m, outcome: `skipped: request ~${est} tokens > limit ${this.requestLimits.get(key(m))}`, ms: 0 })));
+    const ready = sized.filter((m) => (this.coolUntil.get(key(m)) ?? 0) <= now);
+    // If every model is cooling down, wait for the first one to be ready.
+    if (ready.length === 0) {
+      const first = [...sized].sort((a, b) => (this.coolUntil.get(key(a)) ?? 0) - (this.coolUntil.get(key(b)) ?? 0))[0];
+      await sleep(Math.min((this.coolUntil.get(key(first)) ?? now) - now, 60000));
+      ready.push(first);
+    }
+    for (const ref of ready) {
       for (let tryNo = 0; tryNo < 2; tryNo++) {
         if (this.opts.maxCalls && this.calls >= this.opts.maxCalls) {
           throw new ModelError(`Model call budget reached (${this.opts.maxCalls} calls)`, null, false);
         }
+        // Pace: wait briefly for room in this model's minute, or move on if the wait is long.
+        const wait = this.paceWait(ref, est);
+        if (wait > 25000 && ref !== ready[ready.length - 1]) {
+          attempts.push({ ...ref, outcome: `skipped: would exceed its per-minute limit for ${Math.round(wait / 1000)} s`, ms: 0 });
+          break;
+        }
+        if (wait > 0) await sleep(Math.min(wait, 60000));
         const started = Date.now();
         try {
+          if (this.requestLimits.has(key(ref))) this.sent.set(key(ref), [...(this.sent.get(key(ref)) ?? []), { t: Date.now(), tokens: est }]);
           const r = await this.once(ref, o);
           attempts.push({ ...ref, outcome: "ok", ms: Date.now() - started });
-          return { ...r, ...ref, ms: Date.now() - started, attempts };
+          await this.opts.onCall?.({ at: new Date().toISOString(), role: o.role, label: o.label, ...ref, est_tokens: est, tokens_in: r.tokens_in, tokens_out: r.tokens_out, ms: Date.now() - started, outcome: "ok", remaining_requests: r.remaining });
+          return { text: r.text, tokens_in: r.tokens_in, tokens_out: r.tokens_out, ...ref, ms: Date.now() - started, attempts };
         } catch (err) {
           last = err;
           const me = err instanceof ModelError ? err : new ModelError(String(err), null, true);
-          attempts.push({ ...ref, outcome: `${me.status ?? "error"}: ${me.message.slice(0, 120)}`, ms: Date.now() - started });
-          if (!me.retryable) break;
-          if (tryNo === 0) await sleep(Math.min(me.retryAfterMs ?? 2000, 20000));
+          attempts.push({ ...ref, outcome: `${me.status ?? "error"}: ${me.message.slice(0, 160)}`, ms: Date.now() - started });
+          await this.opts.onCall?.({ at: new Date().toISOString(), role: o.role, label: o.label, ...ref, est_tokens: est, tokens_in: 0, tokens_out: 0, ms: Date.now() - started, outcome: `${me.status ?? "error"}: ${me.message.slice(0, 300)}` });
+          // "Limit 8000, Requested 9500": this model can never take a request this size.
+          const lim = me.message.match(/Limit:?\s*(\d+)[^\d]{1,40}Requested:?\s*(\d+)/i);
+          if (lim && Number(lim[2]) > Number(lim[1])) {
+            this.requestLimits.set(key(ref), Number(lim[1]) - 200);
+            break;
+          }
+          if (!me.retryable) {
+            allPassing = false;
+            break;
+          }
+          if (me.status === 429 && (me.retryAfterMs ?? 0) > 8000) {
+            // A long wait: cool this model down and move on now.
+            this.coolUntil.set(key(ref), Date.now() + (me.retryAfterMs ?? 60000));
+            break;
+          }
+          if (tryNo === 0) await sleep(Math.min(me.retryAfterMs ?? (me.status === 503 ? 4000 : 2000), 8000));
         }
       }
     }
     const summary = attempts.map((a) => `${a.provider}:${a.model} → ${a.outcome}`).join("; ");
-    throw new ModelError(`All models for ${o.role} failed: ${summary}`, null, false, null);
+    // Retryable as a whole only if every failure was a passing one (not a bad key or bad request).
+    throw new ModelError(`All models for ${o.role} failed: ${summary}`, null, allPassing && attempts.some((a) => a.outcome !== "ok"), null);
   }
 
-  private async once(ref: ModelRef, o: ChatOptions): Promise<{ text: string; tokens_in: number; tokens_out: number }> {
+  private async once(ref: ModelRef, o: ChatOptions): Promise<{ text: string; tokens_in: number; tokens_out: number; remaining: string | null }> {
     const p = this.providers[ref.provider];
     if (!p) throw new ModelError(`No key for provider ${ref.provider}`, null, false);
     this.calls++;
@@ -177,12 +294,17 @@ export class Models {
     const raw = await res.text();
     if (!res.ok) {
       // Some providers refuse response_format; retry the same model once without it.
-      if (res.status === 400 && o.json && /response_format|json/i.test(raw)) {
+      if (res.status === 400 && o.json && /response_format|json_object|json mode/i.test(raw)) {
         return this.once(ref, { ...o, json: false });
       }
-      const ra = Number(res.headers.get("retry-after"));
-      const retryable = res.status === 429 || res.status === 408 || res.status >= 500;
-      throw new ModelError(`HTTP ${res.status}: ${raw.slice(0, 200)}`, res.status, retryable, Number.isFinite(ra) && ra > 0 ? ra * 1000 : null);
+      let ra = Number(res.headers.get("retry-after"));
+      // Groq says "Please try again in 7.5s" / "in 1m2.3s" in the body.
+      const m = raw.match(/try again in (?:(\d+)m)?(\d+(?:\.\d+)?)s/i);
+      if (!(ra > 0) && m) ra = Number(m[1] ?? 0) * 60 + Number(m[2]);
+      if (!(ra > 0) && res.status === 429) ra = 30;
+      const tooBig = res.status === 413 || /Requested:?\s*\d+/i.test(raw) && /Limit:?\s*\d+/i.test(raw) && Number(raw.match(/Requested:?\s*(\d+)/i)?.[1]) > Number(raw.match(/Limit:?\s*(\d+)/i)?.[1]);
+      const retryable = !tooBig && (res.status === 429 || res.status === 408 || res.status >= 500);
+      throw new ModelError(`HTTP ${res.status}: ${raw.slice(0, 300)}`, res.status, retryable, Number.isFinite(ra) && ra > 0 ? ra * 1000 : null);
     }
     let data: any;
     try { data = JSON.parse(raw); } catch { throw new ModelError(`Not JSON: ${raw.slice(0, 200)}`, res.status, true); }
@@ -196,7 +318,7 @@ export class Models {
     const tokens_in = Number(data?.usage?.prompt_tokens ?? 0);
     const tokens_out = Number(data?.usage?.completion_tokens ?? 0);
     this.tokens += tokens_in + tokens_out;
-    return { text, tokens_in, tokens_out };
+    return { text, tokens_in, tokens_out, remaining: res.headers.get("x-ratelimit-remaining-requests") };
   }
 }
 

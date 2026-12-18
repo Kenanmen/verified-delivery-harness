@@ -47,14 +47,14 @@ export async function stage<T>(
   base: { product_id: string; order_id: string; run_id: string },
   name: string,
   harness: string,
-  fn: () => Promise<{ value: T; outcome?: string; commit?: string | null; note?: string }>,
+  fn: () => Promise<{ value: T; outcome?: string; commit?: string | null; note?: string; model?: string; tokens?: number }>,
 ): Promise<T> {
   const started = new Date();
   try {
-    const { value, outcome, commit, note } = await fn();
+    const { value, outcome, commit, note, model, tokens } = await fn();
     const ended = new Date();
     await records.ledger({
-      ...base, stage: name, harness, model: "none", tokens: 0, cost_usd: 0,
+      ...base, stage: name, harness, model: model ?? "none", tokens: tokens ?? 0, cost_usd: 0,
       started_at: started.toISOString(), ended_at: ended.toISOString(), ms: ended.getTime() - started.getTime(),
       outcome: outcome ?? "ok", commit: commit ?? null, note,
     });
