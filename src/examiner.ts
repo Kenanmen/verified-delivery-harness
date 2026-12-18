@@ -58,25 +58,26 @@ export async function examine(args: {
 
   // A few rules per call keeps each answer short and complete.
   const batches: typeof target[] = [];
-  for (let i = 0; i < target.length; i += 3) batches.push(target.slice(i, i + 3)); // small batches: short answers that fit
+  for (let i = 0; i < target.length; i += 2) batches.push(target.slice(i, i + 2)); // small batches: answers short enough to finish
   // Batches run three at a time: each takes about two minutes on a thinking model.
-  await inParallel(batches.map((batch, b) => async () => {
+  const runBatch = async (batch: typeof target, b: number, total: number) => {
     try {
       const r = await args.models.chat({
         role: "examiner",
-        label: `examiner batch ${b + 1}/${batches.length}`,
+        label: `examiner batch ${b + 1}/${total}`,
         json: true,
         maxTokens: 16000,
         timeoutMs: 240000,
         messages: [
           { role: "system", content: SYSTEM },
-          { role: "user", content: `${context}\n\nWrite checks for these rules (ids C${b + 1}_1, C${b + 1}_2, ...):\n${batch.map((x) => `${x.id} ${x.text}`).join("\n")}\nJSON: {"checks":[...]}` },
+          { role: "user", content: `${context}\n\nWrite checks for these rules (ids C${b + 1}_1, C${b + 1}_2, ...): two or three checks per rule, each with only the fixture fields the rule needs, so the answer stays short:\n${batch.map((x) => `${x.id} ${x.text}`).join("\n")}\nJSON: {"checks":[...]}` },
         ],
       });
       tokens += r.tokens_in + r.tokens_out;
       model = `${r.provider}:${r.model}`;
       const got = extractJson<any>(r.text)?.checks ?? [];
-      for (const c of got) {
+      for (const raw of got) {
+        const c = normalizeCheck(raw);
         const why = invalid(c, toolNames, kinds);
         if (why) {
           dropped.push(`${c?.id ?? "?"}: ${why}`);
@@ -87,7 +88,12 @@ export async function examine(args: {
     } catch (err) {
       dropped.push(`batch ${b + 1}: ${String(err).slice(0, 300)}`);
     }
-  }), 3);
+  };
+  await inParallel(batches.map((batch, b) => () => runBatch(batch, b, batches.length)), 4);
+  // Rules left without a check (a batch failed or wrote nothing usable): one more pass, one rule at a time.
+  const coveredNow = new Set(checks.flatMap((c) => c.rules));
+  const missing = target.filter((r) => !coveredNow.has(r.id));
+  if (missing.length) await inParallel(missing.map((r, i) => () => runBatch([r], batches.length + i, batches.length + missing.length)), 4);
   // Money, approvals and hand-offs are critical: decided by the rule's category, not by the model.
   const critical = new Set(mold.rules.filter((r) => ["money", "approval", "escalation"].includes(r.category)).map((r) => r.id));
   for (const c of checks) c.critical = c.rules.some((id) => critical.has(id)) || c.steps.some((s) => s.event);
@@ -156,7 +162,7 @@ export async function fixChecks(args: {
       });
       tokens += r.tokens_in + r.tokens_out;
       model = `${r.provider}:${r.model}`;
-      const c = (extractJson<any>(r.text)?.checks ?? []).find((x: any) => x?.id === w.check.id);
+      const c = normalizeCheck((extractJson<any>(r.text)?.checks ?? []).find((x: any) => x?.id === w.check.id));
       if (c && !invalid(c, tools, kinds)) {
         c.critical = w.check.critical;
         fixed.push(c);
@@ -174,4 +180,27 @@ export async function inParallel(tasks: (() => Promise<void>)[], n: number) {
   await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, async () => {
     while (next < tasks.length) await tasks[next++]();
   }));
+}
+
+// Examiners write the same check in different shapes; accept the common ones.
+export function normalizeCheck(c: any): any {
+  if (!c || typeof c !== "object") return c;
+  if (!Array.isArray(c.steps)) {
+    if (c.deliver || c.event) c.steps = [{ deliver: c.deliver, event: c.event, expect: c.expect ?? c.expected }];
+    else if (Array.isArray(c.step)) c.steps = c.step;
+  }
+  if (Array.isArray(c.steps)) {
+    c.steps = c.steps.map((s: any) => {
+      if (!s || typeof s !== "object") return s;
+      const x = { ...s };
+      if (!x.expect && x.expected) x.expect = x.expected;
+      if (!x.deliver && x.delivery) x.deliver = x.delivery;
+      if (x.deliver && !x.deliver.kind && x.deliver.type) x.deliver.kind = x.deliver.type;
+      for (const k of ["calls", "no_calls"]) if (x.expect?.[k] && !Array.isArray(x.expect[k])) x.expect[k] = [x.expect[k]];
+      return x;
+    });
+  }
+  if (typeof c.rules === "string") c.rules = [c.rules];
+  if (!c.rules && c.rule) c.rules = [c.rule];
+  return c;
 }

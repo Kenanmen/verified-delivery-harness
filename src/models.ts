@@ -229,6 +229,9 @@ export class Models {
       ready.push(first);
     }
     for (const ref of ready) {
+      // "Overloaded" (503/529) clears in seconds: a model gets up to 5 tries for it,
+      // because falling back to a slower model can cost minutes. Other errors: 2 tries.
+      let overloads = 0;
       for (let tryNo = 0; tryNo < 2; tryNo++) {
         if (this.opts.maxCalls && this.calls >= this.opts.maxCalls) {
           throw new ModelError(`Model call budget reached (${this.opts.maxCalls} calls)`, null, false);
@@ -278,7 +281,13 @@ export class Models {
             this.coolUntil.set(key(ref), Date.now() + (me.retryAfterMs ?? 60000));
             break;
           }
-          if (tryNo === 0) await sleep(Math.min(me.retryAfterMs ?? (me.status === 503 ? 4000 : 2000), 8000));
+          if ((me.status === 503 || me.status === 529) && overloads < 4) {
+            overloads++;
+            tryNo--; // does not use up one of the 2 ordinary tries
+            await sleep(Math.min(me.retryAfterMs ?? 4000 * overloads, 16000));
+            continue;
+          }
+          if (tryNo === 0) await sleep(Math.min(me.retryAfterMs ?? 2000, 8000));
         }
       }
     }

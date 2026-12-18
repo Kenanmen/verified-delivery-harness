@@ -167,7 +167,7 @@ const r: Routing = {
 {
   const waits: number[] = [];
   let n = 0;
-  const f = (async () => (++n <= 4 ? new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand"}}', { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }))) as typeof fetch;
+  const f = (async () => (++n, !waits.includes(10000) ? new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand"}}', { status: 503 }) : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 }))) as typeof fetch;
   const m = new Models(providers, r, { fetch: f, sleep: async (ms) => void waits.push(ms) });
   const out = await m.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] });
   check("all models overloaded: pause, then the chain again", out.text === "ok" && waits.includes(10000), waits.join(","));
@@ -204,6 +204,21 @@ const r: Routing = {
   const m = new Models(providers, r, { fetch: f, sleep: noSleep });
   const out = await m.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] });
   check("timeout: straight to the next model, no second wait on the same one", out.model === "b2" && seen.join(",") === "b1,b2", seen.join(","));
+}
+
+// 10i. "Overloaded" 503s: up to 5 tries on the same model before a slower fallback.
+{
+  const seen: string[] = [];
+  let n = 0;
+  const f = (async (_u: string, init: RequestInit) => {
+    const model = JSON.parse(String(init.body)).model;
+    seen.push(model);
+    if (model === "b1" && ++n <= 4) return new Response('{"error":{"code":503,"message":"This model is currently experiencing high demand"}}', { status: 503 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { status: 200 });
+  }) as typeof fetch;
+  const m = new Models(providers, r, { fetch: f, sleep: noSleep });
+  const out = await m.chat({ role: "builder", messages: [{ role: "user", content: "hi" }] });
+  check("4 overloads in a row: stays on the fast model, answers on the 5th try", out.model === "b1" && seen.filter((x) => x === "b1").length === 5 && !seen.includes("b2"), seen.join(","));
 }
 
 // 11. JSON extraction from fenced and chatty answers.
