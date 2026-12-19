@@ -34,6 +34,7 @@ Rules for checks:
 - Never put idempotency_key in an expectation: the frame adds keys itself.
 - Status (the Factory contract): "handled" = finished; "deferred" = accepted and will finish later (waiting for an approval or for the customer); "rejected" = cannot be done. A step that asks for an approval expects "deferred". Only waiting versus finished is compared: the outcome (confirm, reject, refund, ...) is checked through "calls".
 - Use {"$contains": ...} only for words a rule or the reply style requires in the text (a rule id, a signature, a named amount). Never require your own wording.
+- Deliveries carry what the real ones carry (the mold's "payload" fields, e.g. {"ticket_id":"T-1","order_id":"O-1"}): put realistic ids in them.
 - Give a fixture for every read tool the app will need for the case (the record, capacity, history, ...). Copy the shape of the real samples exactly: the same field names, nesting and units; change only the values the case needs. Never invent a field name.`;
 
 export async function examine(args: {
@@ -55,7 +56,7 @@ export async function examine(args: {
 
   const context =
     `App: ${mold.summary}\nTime zone and date rules apply to virtual_now.\n` +
-    `Work the app receives:\n${mold.work.map((w) => `- ${w.kind}: ${w.description}\n  steps: ${w.steps.join(" / ")}`).join("\n")}\n\n` +
+    `Work the app receives:\n${mold.work.map((w) => `- ${w.kind}: ${w.description}${w.payload?.length ? `\n  delivery carries: ${w.payload.join(", ")}` : ""}\n  steps: ${w.steps.join(" / ")}`).join("\n")}\n\n` +
     `All rules:\n${mold.rules.map((r) => `${r.id} [${r.category}] ${r.text}`).join("\n")}\n` +
     `Replies: ${mold.replies.style}${mold.replies.signature ? ` Signed: ${mold.replies.signature}` : ""}\n` +
     `Defaults (assumed, not confirmed):\n${mold.defaults.map((d) => `${d.id} ${d.decision}`).join("\n")}\n\n` +

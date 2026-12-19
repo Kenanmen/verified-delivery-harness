@@ -22,6 +22,7 @@ export interface Rule {
 export interface WorkKind {
   kind: string; // e.g. "ticket.created", "schedule.daily_summary"
   description: string;
+  payload: string[]; // the fields the delivery itself carries (e.g. ticket_id, order_id)
   steps: string[]; // what the app does, in order, naming rules by id
   source: Source | null;
 }
@@ -148,7 +149,7 @@ export function normalizeMold(raw: any, base: Pick<Mold, "product_id" | "client_
     summary: String(raw?.summary ?? ""),
     success: arr(raw?.success).map((s: any) => ({ text: String(s?.text ?? s), source: src(s?.source) })),
     services: arr(raw?.services).map((s: any) => ({ tool: String(s?.tool ?? ""), purpose: String(s?.purpose ?? "") })).filter((s: any) => s.tool),
-    work: arr(raw?.work).map((w: any) => ({ kind: String(w?.kind ?? ""), description: String(w?.description ?? ""), steps: arr(w?.steps).map(String), source: src(w?.source) })).filter((w: WorkKind) => w.kind),
+    work: arr(raw?.work).map((w: any) => ({ kind: String(w?.kind ?? ""), description: String(w?.description ?? ""), payload: arr(w?.payload).map(String), steps: arr(w?.steps).map(String), source: src(w?.source) })).filter((w: WorkKind) => w.kind),
     rules,
     replies: { style: String(raw?.replies?.style ?? ""), signature: raw?.replies?.signature ? String(raw.replies.signature) : null, source: src(raw?.replies?.source) },
     defaults: arr(raw?.defaults).map((d: any, i: number) => ({ id: String(d?.id ?? `D${i + 1}`), decision: String(d?.decision ?? d), reason: String(d?.reason ?? ""), confirm_with: String(d?.confirm_with ?? "the client") })),

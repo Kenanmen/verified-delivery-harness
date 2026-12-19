@@ -347,9 +347,9 @@ function moldPrompt(context: string, transcript: string) {
     `Write the mold: the complete description the app will be built from. Use only what the request, documents and answers say. ` +
     `Every rule keeps its exact numbers and conditions, and cites its source: {"kind":"answer","ref":"A7","quote":"exact words from that answer"} or {"kind":"request","ref":"request","quote":"..."} or {"kind":"doc","ref":"<doc id>","quote":"..."}. ` +
     `Where nobody said something the app needs, add a default with your reason and who should confirm it. Do not invent rules.\n` +
-    `"work" lists every kind of delivery the app will receive, by its exact name. The contract's standard names: a customer message arrives as "ticket.created"; a scheduled job as "schedule.<job name>" (e.g. "schedule.daily_summary"). Use the exact names the people or documents give; otherwise these standard forms. Give the steps the app takes for each, naming rules by id.\n` +
+    `"work" lists every kind of delivery the app will receive, by its exact name. The contract's standard names: a customer message arrives as "ticket.created"; a scheduled job as "schedule.<job name>" (e.g. "schedule.daily_summary"). Use the exact names the people or documents give; otherwise these standard forms. Give the fields each delivery itself carries ("payload": e.g. ["ticket_id","order_id"]; a customer message usually carries the ticket id and, when the customer gave one, the order id), and the steps the app takes, naming rules by id.\n` +
     `JSON:\n{"summary":"...","success":[{"text":"...","source":{...}}],` +
-    `"work":[{"kind":"...","description":"...","steps":["..."],"source":{...}}],` +
+    `"work":[{"kind":"...","description":"...","payload":["..."],"steps":["..."],"source":{...}}],` +
     `"rules":[{"id":"R1","text":"...","category":"decision|money|approval|escalation|reply|data|system|schedule|other","applies_to":["<kind> or all"],"source":{...}}],` +
     `"services":[{"tool":"<tool name>","purpose":"..."}],` +
     `"replies":{"style":"...","signature":"... or null","source":{...}},` +

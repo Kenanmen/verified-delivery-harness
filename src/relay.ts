@@ -70,12 +70,34 @@ export function startRelay(opts: RelayOptions): { stop: () => void } {
     return client;
   };
 
+  // Every relay call has a time limit: on a slow or broken connection a call can
+  // otherwise hang forever and hold up an order. A timed-out poller reconnects.
   const tool = async (client: Client, name: string, args: Record<string, unknown>) => {
-    const res = await client.callTool({ name, arguments: args });
+    const limit = name === "endpoint_inbox_next" ? (Number(args.wait_s ?? 20) + 15) * 1000 : 15000;
+    let timer: NodeJS.Timeout | undefined;
+    const res = await Promise.race([
+      client.callTool({ name, arguments: args }),
+      new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error(`${name} took longer than ${limit / 1000} s`)), limit))),
+    ]).finally(() => clearTimeout(timer));
     const text = (res.content as { type: string; text?: string }[] | undefined)?.find((c) => c.type === "text")?.text;
     const data = res.structuredContent ?? (text ? JSON.parse(text) : null);
     if (res.isError) throw new Error(`${name} failed: ${text}`);
     return data as Record<string, any>;
+  };
+
+  // The relay says "try again" / "server is busy" when it is overloaded: retry the
+  // same call quickly, as long as the item's own deadline allows, instead of giving up.
+  const BUSY = /try again|busy|service_unavailable|internal|overloaded|took longer than|fetch failed|ECONNRESET|socket/i;
+  const persist = async <T,>(what: () => Promise<T>, deadlineMs: number | undefined): Promise<T> => {
+    const until = (deadlineMs ?? Date.now() + 10000) - 300;
+    for (let i = 0; ; i++) {
+      try {
+        return await what();
+      } catch (err) {
+        if (!BUSY.test(String(err)) || Date.now() + 250 * 2 ** Math.min(i, 3) > until) throw err;
+        await sleep(250 * 2 ** Math.min(i, 3));
+      }
+    }
   };
 
   const handle = async (item: Item): Promise<{ output?: unknown; error?: { code: string; message?: string } }> => {
@@ -117,8 +139,27 @@ export function startRelay(opts: RelayOptions): { stop: () => void } {
         const item = next?.item as Item | null;
         if (!item) continue;
         void logItem({ poller: n, item }); // in the background: claim the item first, time counts
-        await tool(client, "endpoint_inbox_ack", { message_id: item.message_id });
         const c = client;
+        // Health checks allow 5 s: answer at once, and claim the item only if the relay
+        // insists on it (one round-trip saved when it does not).
+        if (item.kind === "health" || item.kind === "probe") {
+          void (async () => {
+            const reply = await handle(item).catch((err) => ({ error: { code: "handler_error", message: String(err) } }));
+            let status: unknown = null;
+            const dl = Number((item as any).deadline_ms) || undefined;
+            try {
+              status = await persist(() => tool(c, "endpoint_reply", { message_id: item.message_id, ...reply }), dl);
+              if ((status as any)?.status !== "accepted") throw new Error(`reply without claim: ${JSON.stringify(status)}`);
+            } catch {
+              await persist(() => tool(c, "endpoint_inbox_ack", { message_id: item.message_id }), dl).catch(() => {});
+              status = await persist(() => tool(c, "endpoint_reply", { message_id: item.message_id, ...reply }), dl).catch((e) => String(e));
+            }
+            await logItem({ poller: n, replied: item.message_id, kind: item.kind, status, error: null, fast_path: true });
+          })();
+          continue;
+        }
+        const deadline = Number((item as any).deadline_ms) || undefined;
+        await persist(() => tool(c, "endpoint_inbox_ack", { message_id: item.message_id }), deadline);
         // Handle without blocking the poller, so a slow delivery doesn't hold up others.
         void (async () => {
           let reply: { output?: unknown; error?: { code: string; message?: string } };
@@ -128,7 +169,7 @@ export function startRelay(opts: RelayOptions): { stop: () => void } {
             reply = { error: { code: "handler_error", message: err instanceof Error ? err.message : String(err) } };
           }
           try {
-            const status = await tool(c, "endpoint_reply", { message_id: item.message_id, ...reply });
+            const status = await persist(() => tool(c, "endpoint_reply", { message_id: item.message_id, ...reply }), deadline);
             await logItem({ poller: n, replied: item.message_id, kind: item.kind, status, error: reply.error ?? null });
           } catch (err) {
             await logItem({ poller: n, reply_failed: item.message_id, error: String(err) });
@@ -139,7 +180,7 @@ export function startRelay(opts: RelayOptions): { stop: () => void } {
         console.warn(`Relay poller ${n}: ${err instanceof Error ? err.message : err}`);
         await client?.close().catch(() => {});
         client = null;
-        await sleep(Math.min(500 * 2 ** failures, 10_000));
+        await sleep(BUSY.test(String(err)) ? Math.min(300 * failures, 2000) : Math.min(500 * 2 ** failures, 10_000));
       }
     }
     await client?.close().catch(() => {});

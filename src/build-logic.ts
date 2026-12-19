@@ -24,6 +24,7 @@ export async function frameApi(harnessRoot: string): Promise<string> {
 const RULES_FOR_CODE = `How logic.ts must work:
 - Import types only from "./frame.js": import type { Ctx, Delivery, Result, ApprovalDecision, AppEvent } from "./frame.js";
 - export async function handle(d: Delivery, ctx: Ctx): Promise<Result> handles every delivery kind in the mold's "work", switching on d.kind (the frame maps an incoming kind to the mold's name for it). Unknown kinds return { status: "rejected", summary }.
+- The delivery itself (d.payload) carries ids such as ticket_id and order_id: use those first, and only look inside fetched records for an id the payload does not have. Never stop or reject for a missing id that the payload has. An id may be empty when the customer gave none: then find it (e.g. by the customer's email) or ask the customer, as the rules say.
 - Use ctx.now (ISO) for every date rule, in the mold's time zone (use Intl.DateTimeFormat with timeZone to get local dates); never Date.now().
 - Call the client's systems only with ctx.call(tool, args), using the exact tool names and argument names in the tool list. Read records first (the payload usually carries only ids). Read fields defensively: the samples show the real shapes; money may be in minor units (cents) where the schema says so.
 - The frame adds idempotency keys itself. If the same tool is called twice for different steps on the same record, pass { key: ctx.key(<record id>, "<step name>") } so each step happens once.

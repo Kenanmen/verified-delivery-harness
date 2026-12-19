@@ -74,6 +74,9 @@ export class Factory {
     return this.d.deployments.restore((productId, version, mod) => {
       const orders = all.filter((o) => o.product_id === productId).sort((a, b) => a.received_at.localeCompare(b.received_at));
       const latest = orders[orders.length - 1];
+      // Products of runs that ended long ago are not brought back: their worlds are gone,
+      // and contacting them slows the start (when the first health check arrives).
+      if (!latest || Date.now() - Date.parse(latest.received_at) > 12 * 3600 * 1000) throw new Error("run ended long ago; not restored");
       const releaseDir = path.join(this.productDir(productId), "releases", version);
       let app: AppInstance | null = null;
       const pending = (async () => {

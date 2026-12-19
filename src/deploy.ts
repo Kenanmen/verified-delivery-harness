@@ -110,7 +110,7 @@ export class Deployments {
         await this.switchTo(p.product_id, p.live);
         restored.push(`${p.product_id}@${p.live}`);
       } catch (err) {
-        console.error(`Could not restore ${p.product_id}@${p.live}:`, err);
+        if (!String(err).includes("not restored")) console.error(`Could not restore ${p.product_id}@${p.live}:`, err);
       }
     }
     return restored;
