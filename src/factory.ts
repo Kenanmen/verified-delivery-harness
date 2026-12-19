@@ -117,7 +117,7 @@ export class Factory {
         tools: tools.map((t) => ({ name: t.name, inputSchema: t.inputSchema })),
         stateDir: path.join(this.productDir(order.product_id), "state"),
         llm: this.d.models ? appLlm(this.d.models) : null,
-        deadlineMs: 50000,
+        deadlineMs: 40000,
       }) as AppInstance;
     }
     const app = mod.createApp({
@@ -492,7 +492,7 @@ export class Factory {
       tools: tools.map((t) => ({ name: t.name, inputSchema: t.inputSchema })),
       stateDir: path.join(this.productDir(order.product_id), "state"),
       llm: this.d.models ? appLlm(this.d.models) : null,
-      deadlineMs: 50000,
+      deadlineMs: 40000,
     }) as AppInstance;
   }
 }

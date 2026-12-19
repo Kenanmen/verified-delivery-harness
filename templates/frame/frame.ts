@@ -258,18 +258,35 @@ export function createRuntime(o: RuntimeOptions) {
       const d: Delivery = kind === d0.kind ? d0 : { ...d0, kind, payload: d0.payload, original_kind: d0.kind } as Delivery;
       const facts: Record<string, unknown> = {};
       const ctx = makeCtx(d.request_id, d.kind, isoOf(d.virtual_now), facts);
-      let r: Result;
-      try {
-        r = await withTimeout(o.logic.handle(d, ctx), o.deadlineMs ?? 50000, "handling");
-        if (!r || !["handled", "deferred", "rejected"].includes(r.status)) r = { status: "handled", summary: String((r as any)?.summary ?? "done") };
-      } catch (err) {
-        void log({ request_id: d.request_id, kind: d.kind, error: String(err).slice(0, 800) });
-        r = { status: "rejected", summary: `The app could not finish this request: ${String(err).slice(0, 300)}` };
+      // The work itself: never lost. If it is still running at the deadline, the
+      // delivery is answered "deferred" (accepted, will finish later, as the contract
+      // allows) and the work goes on in the background until it is done.
+      const finish = async (): Promise<Result> => {
+        let r: Result;
+        try {
+          r = await o.logic.handle(d, ctx);
+          if (!r || !["handled", "deferred", "rejected"].includes(r.status)) r = { status: "handled", summary: String((r as any)?.summary ?? "done") };
+        } catch (err) {
+          void log({ request_id: d.request_id, kind: d.kind, error: String(err).slice(0, 800) });
+          r = { status: "rejected", summary: `The app could not finish this request: ${String(err).slice(0, 300)}` };
+        }
+        r.summary = String(r.summary ?? "").slice(0, 2000);
+        await mkdir(o.stateDir, { recursive: true });
+        await appendFile(dir("history.jsonl"), JSON.stringify({ request_id: d.request_id, kind: d.kind, at: ctx.now, status: r.status, summary: r.summary.slice(0, 300), facts }) + "\n");
+        return r;
+      };
+      const work = finish();
+      const deadline = o.deadlineMs ?? 40000;
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<"late">((res) => (timer = setTimeout(() => res("late"), deadline)));
+      const first = await Promise.race([work, late]);
+      clearTimeout(timer);
+      if (first === "late") {
+        void log({ request_id: d.request_id, kind: d.kind, note: `still working after ${deadline} ms: answered deferred, finishing in the background` });
+        work.then((r) => log({ request_id: d.request_id, kind: d.kind, finished_late: r.status, summary: r.summary.slice(0, 300) })).catch(() => {});
+        return { status: "deferred", summary: "Accepted; the systems are slow, so this is being finished in the background." };
       }
-      r.summary = String(r.summary ?? "").slice(0, 2000);
-      await mkdir(o.stateDir, { recursive: true });
-      await appendFile(dir("history.jsonl"), JSON.stringify({ request_id: d.request_id, kind: d.kind, at: ctx.now, status: r.status, summary: r.summary.slice(0, 300), facts }) + "\n");
-      return r;
+      return first;
     },
     async handleWebhook(ev: { webhookId: string; envelope: AppEvent }) {
       const seen = dir("webhooks-seen", `${safe(ev.webhookId)}.json`);
