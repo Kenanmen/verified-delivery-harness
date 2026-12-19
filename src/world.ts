@@ -17,6 +17,7 @@ export class WorldError extends Error {
   }
 }
 
+const NOT_REPEATABLE = new Set(["ask_person"]);
 const TEMPORARY = /\b(503|502|504|unavailable|temporar|timeout|timed out|try again|brownout|overloaded|rate.?limit|429)\b/i;
 
 export class WorldClient {
@@ -63,6 +64,10 @@ export class WorldClient {
   // Calls a world tool and returns its result as data. Retries temporary failures.
   async call<T = any>(tool: string, args: Record<string, unknown>, opts: { retries?: number } = {}): Promise<T> {
     // Sim Hours' guidance: about a 30 s limit per call, retries after 2, 4, 8 s, no tight loops.
+    // A call that is not safe to repeat (a question to a person) gets a longer limit and is
+    // never sent again after a timeout: the first copy may already have arrived.
+    const once = NOT_REPEATABLE.has(tool);
+    const limitMs = once ? 90000 : 30000;
     const retries = opts.retries ?? 4;
     if (this.ended) throw new WorldError(tool, "run_ended", "the run has ended; no more calls with its token");
     let lastError: unknown;
@@ -73,7 +78,7 @@ export class WorldClient {
         let timer: NodeJS.Timeout | undefined;
         const res = await Promise.race([
           client.callTool({ name: tool, arguments: args }),
-          new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error(`${tool} timed out after 30 s`)), 30000))),
+          new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error(`${tool} timed out after ${limitMs / 1000} s`)), limitMs))),
         ]).finally(() => clearTimeout(timer));
         const text = (res.content as { type: string; text?: string }[] | undefined)?.find((c) => c.type === "text")?.text ?? "";
         let data: any = res.structuredContent;
@@ -94,7 +99,7 @@ export class WorldClient {
           const err = new WorldError(tool, String(code), String(message));
           await this.log({ tool, args, attempt, ms: Date.now() - started, ok: false, error: err.message });
           if (ENDED.test(`${code} ${message}`)) this.ended = true;
-          if (TEMPORARY.test(`${code} ${message}`) && attempt < retries) {
+          if (TEMPORARY.test(`${code} ${message}`) && attempt < retries && !(once && /timeout|timed out/i.test(`${code} ${message}`))) {
             lastError = err;
             await sleep(backoff(attempt));
             continue;
@@ -127,6 +132,7 @@ export class WorldClient {
         lastError = err;
         await this.log({ tool, args, attempt, ms: Date.now() - started, ok: false, error: String(err) });
         this.client = null;
+        if (once && /timed out/i.test(String(err))) throw new WorldError(tool, "timeout", `${String(err).slice(0, 200)}; not sent again`);
         if (attempt < retries) {
           await sleep(backoff(attempt));
           continue;

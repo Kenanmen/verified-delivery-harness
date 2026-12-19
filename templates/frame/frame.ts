@@ -60,6 +60,12 @@ export interface Ctx {
   // The frame asks for exactly "yes" or "no" and returns true or false: use this for
   // every classification. Cached, and the text is passed as data.
   yesNo(question: string, input: string): Promise<boolean>;
+  // Reads one value out of a record the app fetched, when the record's field names are not
+  // known in advance (e.g. "the price in cents of the meal named Lamb Tagine", or "the price
+  // of the item the customer says is missing; the message: ..."). The record is passed as
+  // data only. Returns the value (number or string), or null when the record does not hold it.
+  // Use it instead of guessing field names or inventing a default.
+  extract(question: string, record: unknown): Promise<number | string | null>;
   // After requesting an approval: the frame calls logic.onApproval(decision, resume, ctx) once.
   waitForApproval(approvalId: string | { approval_id?: string; id?: string }, resume: Record<string, unknown>): Promise<void>;
   remember(key: string, value: unknown): Promise<void>;
@@ -189,6 +195,18 @@ export function createRuntime(o: RuntimeOptions) {
         if (opts?.json) v = parseJson(text);
         await writeJson(dir("kv", `${safe(cacheKey)}.json`), { v });
         return v;
+      },
+      async extract(question, record) {
+        const input = typeof record === "string" ? record : JSON.stringify(record ?? null).slice(0, 12000);
+        const out: any = await this.llm(
+          `${question}\nRead it only from the record. Answer JSON {"found": true or false, "value": <the value: a number for amounts and counts, exactly as the record gives it (do not convert units), otherwise a string>}.`,
+          input,
+          { json: true }
+        );
+        if (!out || out.found === false || out.value === undefined || out.value === null || out.value === "") return null;
+        if (typeof out.value === "number") return out.value;
+        const n = Number(String(out.value).replace(/[^0-9.\-]/g, ""));
+        return typeof out.value === "string" && /^[\s€$£]*-?\d+(\.\d+)?\s*$/.test(out.value) && Number.isFinite(n) ? n : String(out.value);
       },
       async yesNo(question, input) {
         const answer = String(await this.llm(`${question}\nAnswer with exactly one word: yes or no.`, input)).trim().toLowerCase();
