@@ -47,15 +47,15 @@ export interface ChatResult {
 // Main model first, then fallbacks. Overridable per role in .env, e.g.
 // MODEL_BUILDER=gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b
 export const DEFAULT_ROUTING: Record<Role, string> = {
-  discovery: "groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
-  // Big documents: Gemini first; a second Gemini model (its own quota) and Kimi when Flash-Lite is overloaded.
-  writer: "gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,nvidia:moonshotai/kimi-k3.1-pro,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b,groq:openai/gpt-oss-120b",
-  // Builders from three companies, so one busy provider cannot stop a build.
-  builder: "gemini:gemini-3.5-flash-lite,gemini:gemini-3.5-flash,nvidia:moonshotai/kimi-k3.1-pro,groq:openai/gpt-oss-20b",
-  // Super writes complete checks in ~110 s; Lightning timed out on every examiner batch, so it is last.
-  examiner: "nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
-  app: "groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite,nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
-  arbiter: "groq:openai/gpt-oss-120b,openrouter:z-ai/glm-5.3:free,openrouter:nvidia/nemotron-3-ultra-550b-a55b:free",
+  // Paid models through OpenRouter first (reliable, strong); free tiers stay as fallbacks.
+  discovery: "openrouter:openai/gpt-5.4-mini,groq:openai/gpt-oss-120b,gemini:gemini-3.5-flash-lite",
+  writer: "openrouter:google/gemini-3.5-flash,gemini:gemini-3.5-flash-lite,nvidia:moonshotai/kimi-k3.1-pro",
+  builder: "openrouter:anthropic/claude-sonnet-5.5,openrouter:moonshotai/kimi-k3.1-pro,gemini:gemini-3.5-flash-lite",
+  // A different company from the builder: a second opinion, not a copy.
+  examiner: "openrouter:openai/gpt-5.4,nvidia:nvidia/nemotron-3.5-super-vl-120b-a12b",
+  app: "openrouter:anthropic/claude-haiku-5.5,groq:openai/gpt-oss-20b,gemini:gemini-3.5-flash-lite",
+  // Neither the builder's nor the examiner's model.
+  arbiter: "openrouter:deepseek/deepseek-v4-flash,groq:openai/gpt-oss-120b",
 };
 
 export function loadProviders(env: NodeJS.ProcessEnv = process.env): Record<string, Provider> {

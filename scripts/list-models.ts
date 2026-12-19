@@ -7,7 +7,9 @@ for (const p of Object.values(loadProviders())) {
     const res = await fetch(`${p.baseUrl}/models`, { headers: { authorization: `Bearer ${p.apiKey}` }, signal: AbortSignal.timeout(20000) });
     const data: any = await res.json();
     const ids: string[] = (data?.data ?? data?.models ?? []).map((m: any) => String(m.id ?? m.name ?? "").replace(/^models\//, ""));
-    const shown = ids.filter((id) => want.test(id) && (p.name !== "openrouter" || id.endsWith(":free")));
+    // LIST_PAID=1 shows OpenRouter's paid models too (only the well-known coding families).
+    const paid = /^(anthropic\/claude|openai\/gpt-[5-9]|openai\/o[0-9]|google\/gemini-[3-9].*(pro|flash)|deepseek\/|qwen\/qwen[3-9].*coder|moonshotai\/kimi|z-ai\/glm|x-ai\/grok)/i;
+    const shown = ids.filter((id) => (want.test(id) || paid.test(id)) && (p.name !== "openrouter" || id.endsWith(":free") || (process.env.LIST_PAID === "1" && paid.test(id))));
     console.log(`\n== ${p.name} (${ids.length} models; ${shown.length} shown) ==\n${shown.sort().join("\n")}`);
   } catch (e) {
     console.log(`\n== ${p.name}: could not list (${e instanceof Error ? e.message : e})`);

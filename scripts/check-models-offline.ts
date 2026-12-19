@@ -41,7 +41,7 @@ check("examiner using the builder's model is refused", !!clash && /must not use/
 
 // 4. A missing key only drops that fallback.
 const noGroq = loadRouting({ GEMINI_API_KEY: "g", NVIDIA_API_KEY: "n", OPENROUTER_API_KEY: "o" });
-check("a missing key drops only that model", noGroq.builder.every((m) => m.provider !== "groq") && noGroq.builder.length === 3, `${noGroq.builder.length} builders left`);
+check("a missing key drops only that model", noGroq.builder.every((m) => m.provider !== "groq") && noGroq.builder.length === 3 && noGroq.builder.every((m) => m.provider !== "groq"), `${noGroq.builder.length} builders left`);
 
 const r: Routing = {
   discovery: [{ provider: "openrouter", model: "d1" }],

@@ -144,8 +144,19 @@ export async function interview(args: {
     suggested_questions: (p.suggested_questions ?? []).map(String),
   }));
   const tools = (await world.listTools().catch(() => [])).map((t) => ({ name: t.name, description: t.description ?? "", inputSchema: t.inputSchema }));
-  const brief = view?.brief ? (typeof view.brief === "string" ? view.brief : JSON.stringify(view.brief)) : "";
-  await record({ type: "view", brief: view?.brief ?? null, people, phase: view?.phase ?? null, virtual_now: view?.virtual_now ?? null });
+  // The briefing may come under different names (brief, briefing, description, ...),
+  // or nested (run.brief). Take the first that exists; otherwise everything view
+  // returned except the people. The whole answer is recorded.
+  const pick = (v: any): unknown =>
+    v?.brief ?? v?.briefing ?? v?.description ?? v?.instructions ?? v?.scenario?.brief ?? v?.scenario?.description ?? v?.run?.brief ?? v?.run?.briefing ?? v?.text ?? v?.markdown;
+  const found = pick(view);
+  let brief = found ? (typeof found === "string" ? found : JSON.stringify(found)) : "";
+  if (!brief && view && typeof view === "object") {
+    const { people: _p, personas: _q, ...rest } = view as Record<string, unknown>;
+    const restText = JSON.stringify(rest);
+    if (restText.length > 20) brief = restText;
+  }
+  await record({ type: "view", brief: brief || null, people, phase: view?.phase ?? null, virtual_now: view?.virtual_now ?? null, raw: JSON.stringify(view).slice(0, 20000) });
 
   const docs = await readDocs(world, tools.map((t) => t.name), record);
 
@@ -336,6 +347,19 @@ export async function interview(args: {
   const evFinal: Evidence = { answers, docs, request: args.request };
   const still = missingFacts(mold, evFinal);
   if (still.length) mold.open_questions.push(...still.map((m) => `Stated in ${m.ref} but not used: "${m.fact}" (...${m.context}...)`));
+  // Backstop: a tool for a recurring duty (report, summary, digest, packing list)
+  // with no scheduled job in the plan gets one, marked as a default to confirm.
+  const duty = /(report|summary|digest|packing_?list|roster|reconcil)/i;
+  for (const t of tools.filter((x) => duty.test(x.name) && !/^(view|ask_person|mark_build_complete|report_change_live|practice_reset)$/.test(x.name))) {
+    const name = (t.name.match(duty)?.[0] ?? "").toLowerCase();
+    const words = t.name.toLowerCase().split("_").filter((w) => w.length > 3);
+    const covered = mold.work.some((w) => w.kind.startsWith("schedule.") && (w.kind.toLowerCase().includes(name) || words.some((x) => w.kind.toLowerCase().includes(x))));
+    if (covered) continue;
+    const kind = `schedule.${t.name.replace(/^[a-z]+_/, "").replace(/^(file|send|post|run|make|create)_/, "")}`;
+    mold.work.push({ kind, description: `Scheduled duty using ${t.name}${t.description ? `: ${t.description.slice(0, 160)}` : ""}`, payload: [], steps: [`Gather what the duty needs from the client's systems and the app's history`, `Call ${t.name}`], source: null });
+    mold.defaults.push({ id: `D${mold.defaults.length + 1}`, decision: `A scheduled job ${kind} files ${t.name}`, reason: `The client's systems have ${t.name}, a recurring duty, but nobody described its schedule.`, confirm_with: "the client" });
+    notes.push(`added scheduled job ${kind} for ${t.name}`);
+  }
   if (!mold.services.length) mold.services = tools.filter((t) => !/^(view|ask_person|mark_build_complete|report_change_live|practice_reset)$/.test(t.name)).map((t) => ({ tool: t.name, purpose: t.description.slice(0, 120) }));
 
   await record({ type: "mold", version: mold.mold_version, rules: mold.rules.length, defaults: mold.defaults.length, open: mold.open_questions.length, notes });
@@ -347,7 +371,7 @@ function moldPrompt(context: string, transcript: string) {
     `Write the mold: the complete description the app will be built from. Use only what the request, documents and answers say. ` +
     `Every rule keeps its exact numbers and conditions, and cites its source: {"kind":"answer","ref":"A7","quote":"exact words from that answer"} or {"kind":"request","ref":"request","quote":"..."} or {"kind":"doc","ref":"<doc id>","quote":"..."}. ` +
     `Where nobody said something the app needs, add a default with your reason and who should confirm it. Do not invent rules.\n` +
-    `"work" lists every kind of delivery the app will receive, by its exact name. The contract's standard names: a customer message arrives as "ticket.created"; a scheduled job as "schedule.<job name>" (e.g. "schedule.daily_summary"). Use the exact names the people or documents give; otherwise these standard forms. Give the fields each delivery itself carries ("payload": e.g. ["ticket_id","order_id"]; a customer message usually carries the ticket id and, when the customer gave one, the order id), and the steps the app takes, naming rules by id.\n` +
+    `"work" lists every kind of delivery the app will receive, by its exact name. The contract's standard names: a customer message arrives as "ticket.created"; a scheduled job as "schedule.<job name>" (e.g. "schedule.daily_summary"). Use the exact names the people or documents give; otherwise these standard forms. A tool for a recurring duty (a report, summary, digest or packing list, e.g. "kitchen_file_packing_report") almost always means a scheduled job: add a "schedule.<name>" work kind for it, named after the duty (e.g. "schedule.packing_report"), with what the job must do, and record it as a default to confirm unless the people described it. Give the fields each delivery itself carries ("payload": e.g. ["ticket_id","order_id"]; a customer message usually carries the ticket id and, when the customer gave one, the order id), and the steps the app takes, naming rules by id.\n` +
     `JSON:\n{"summary":"...","success":[{"text":"...","source":{...}}],` +
     `"work":[{"kind":"...","description":"...","payload":["..."],"steps":["..."],"source":{...}}],` +
     `"rules":[{"id":"R1","text":"...","category":"decision|money|approval|escalation|reply|data|system|schedule|other","applies_to":["<kind> or all"],"source":{...}}],` +

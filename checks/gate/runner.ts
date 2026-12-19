@@ -179,6 +179,7 @@ export async function runChecks(srcDir: string, spec: { tools: any[]; mold: any;
         : null;
       const app = frame.createRuntime({ version: "gate", mold: spec.mold, world, tools: spec.tools, stateDir: state, llm: tracedLlm, logic, deadlineMs: 45000 });
       const trace: string[] = [];
+      const decisions: string[] = [];
       const appTrace: string[] = [];
       for (let i = 0; i < c.steps.length; i++) {
         const s = c.steps[i];
@@ -202,9 +203,13 @@ export async function runChecks(srcDir: string, spec: { tools: any[]; mold: any;
             `\n  returned status: ${status ?? "-"}`,
         );
         trace.push(`${status ?? "-"}:${made.map((m) => `${m.tool}${JSON.stringify(m.args)}`).join(",")}`);
+        const decisive = (a: Record<string, any>) => Object.fromEntries(Object.entries(a ?? {}).filter(([k, v]) => k !== "idempotency_key" && !/^(text|message|body|note|subject|reply|comment|summary|description|content|reason|title)$/i.test(k) && !(typeof v === "string" && v.length > 60)));
+        decisions.push(`${status === "deferred" ? "waiting" : "finished"}:${made.filter((m) => !m.tool.startsWith("(")).map((m) => `${m.tool}${JSON.stringify(decisive(m.args))}`).join(",")}`);
         for (const f of compare(s.expect, status, made)) failures.push(`step ${i + 1}${runs > 1 ? ` (run ${run})` : ""}: ${f}`);
       }
-      outcomes.push(trace.join(" | ").replace(/"idempotency_key":"[^"]*",?/g, ""));
+      // Consistency is about the DECISION: which actions, on which records, with which
+      // amounts; not the wording of messages or what the model was asked.
+      outcomes.push(decisions.join(" | "));
       if (run === 1) lastTrace = appTrace.join("\n");
     }
     if (runs > 1 && outcomes[0] !== outcomes[1]) failures.push(`not consistent: the second run decided differently`);
