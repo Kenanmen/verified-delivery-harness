@@ -56,8 +56,12 @@ export interface Ctx {
   // Asks a language model to read text (e.g. what a customer wants). The input is
   // passed as data only. Answers are cached: the same input gets the same answer.
   llm<T = any>(task: string, input: string, opts?: { json?: boolean }): Promise<T>;
+  // A yes/no reading of text (e.g. "Does this message report an allergic reaction?").
+  // The frame asks for exactly "yes" or "no" and returns true or false: use this for
+  // every classification. Cached, and the text is passed as data.
+  yesNo(question: string, input: string): Promise<boolean>;
   // After requesting an approval: the frame calls logic.onApproval(decision, resume, ctx) once.
-  waitForApproval(approvalId: string, resume: Record<string, unknown>): Promise<void>;
+  waitForApproval(approvalId: string | { approval_id?: string; id?: string }, resume: Record<string, unknown>): Promise<void>;
   remember(key: string, value: unknown): Promise<void>;
   recall<T = any>(key: string): Promise<T | null>;
   // Past deliveries this product handled (for summaries and reports), oldest first.
@@ -143,14 +147,19 @@ export function createRuntime(o: RuntimeOptions) {
       async call(tool, args, opts) {
         const a: Record<string, unknown> = { ...args };
         if (takesKey.has(tool) && !a.idempotency_key) a.idempotency_key = opts?.key ? `${tool}:${opts.key}`.slice(0, 190) : deriveKey(tool, a);
-        const started = Date.now();
-        try {
-          const out = await o.world.call(tool, a);
-          void log({ request_id: requestId, tool, args: redact(a), ms: Date.now() - started, ok: true });
-          return out;
-        } catch (err) {
-          void log({ request_id: requestId, tool, args: redact(a), ms: Date.now() - started, ok: false, error: String(err).slice(0, 300) });
-          throw err;
+        // Temporary failures (503, unavailable, timeouts) are retried here, so the app
+        // behaves the same in the gate as against the real services.
+        for (let attempt = 0; ; attempt++) {
+          const started = Date.now();
+          try {
+            const out = await o.world.call(tool, a);
+            void log({ request_id: requestId, tool, args: redact(a), ms: Date.now() - started, ok: true, attempt });
+            return out;
+          } catch (err) {
+            void log({ request_id: requestId, tool, args: redact(a), ms: Date.now() - started, ok: false, attempt, error: String(err).slice(0, 300) });
+            if (attempt >= 5 || !/\b(503|502|504|429|unavailable|temporar|timeout|timed out|try again|overloaded)\b/i.test(String(err))) throw err;
+            await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
+          }
         }
       },
       async llm(task, input, opts) {
@@ -164,7 +173,15 @@ export function createRuntime(o: RuntimeOptions) {
         await writeJson(dir("kv", `${safe(cacheKey)}.json`), { v });
         return v;
       },
-      async waitForApproval(approvalId, resume) {
+      async yesNo(question, input) {
+        const answer = String(await this.llm(`${question}\nAnswer with exactly one word: yes or no.`, input)).trim().toLowerCase();
+        return /^\W*(yes|true|y)\b/.test(answer);
+      },
+      async waitForApproval(approvalArg: unknown, resume) {
+        // Accept the approval tool's whole answer as well as its id.
+        const a: any = approvalArg;
+        const approvalId = a && typeof a === "object" ? (a.approval_id ?? a.approval?.approval_id ?? a.id ?? a.approval?.id) : a;
+        if (approvalId === undefined || approvalId === null || String(approvalId) === "[object Object]") throw new Error("waitForApproval needs the approval id from the approval tool's answer");
         const file = dir("pending", `${safe(String(approvalId))}.json`);
         if (await readJson(file)) return; // already waiting (a repeated request)
         await writeJson(file, { approval_id: String(approvalId), request_id: requestId, kind, resume, status: "pending", at: new Date().toISOString() });

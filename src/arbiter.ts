@@ -8,7 +8,7 @@ import { extractJson, type Models } from "./models.js";
 import type { Mold } from "./mold.js";
 import type { Check } from "../checks/gate/runner.js";
 
-const SYSTEM = `You are an independent reviewer in a software factory. You judge whether acceptance checks follow from the client's rules. You are strict and fair: a check is wrong only if what it expects contradicts the rules, demands something the rules do not require, or uses data that cannot be right. Demanding exact wording the rules do not fix, a particular read call, or an idempotency key value is demanding something the rules do not require. Missing detail is not wrong. Answer only with JSON.`;
+const SYSTEM = `You are an independent reviewer in a software factory. You judge whether acceptance checks follow from the client's rules. You are strict and fair: a check is wrong only if what it expects contradicts the rules, demands something the rules do not require, or uses data that cannot be right. Demanding exact wording the rules do not fix, a particular read call, or an idempotency key value is demanding something the rules do not require. Missing detail is not wrong. Statuses follow the Factory contract: "handled" = finished, "deferred" = accepted and will finish later (waiting for an approval or the customer), "rejected" = cannot be done. Answer only with JSON.`;
 
 const rulesFor = (mold: Mold, ids: string[]) =>
   mold.rules.filter((r) => ids.includes(r.id)).map((r) => `${r.id}: ${r.text}`).join("\n") || "(no rule ids given)";
@@ -46,7 +46,7 @@ export async function reviewChecks(args: { mold: Mold; checks: Check[]; models: 
   return { wrong, tokens, model };
 }
 
-export async function judgeDispute(args: { mold: Mold; check: Check; failures: string[]; models: Models }) {
+export async function judgeDispute(args: { mold: Mold; check: Check; failures: string[]; trace?: string; models: Models }) {
   const r = await args.models.chat({
     role: "arbiter",
     label: `arbiter dispute ${args.check.id}`,
@@ -59,6 +59,7 @@ export async function judgeDispute(args: { mold: Mold; check: Check; failures: s
         content:
           `Rules this check tests:\n${rulesFor(args.mold, args.check.rules)}\n\nOther rules:\n${args.mold.rules.filter((r) => !args.check.rules.includes(r.id)).map((r) => `${r.id}: ${r.text}`).join("\n")}\n\n` +
           `The check:\n${JSON.stringify(args.check)}\n\nThe app failed it, again after a fix:\n${args.failures.join("\n")}\n\n` +
+          (args.trace ? `What the app actually did (each call with its answer, then its status):\n${args.trace}\n\n` : "") +
           `Who is wrong by the rules: the app ("app_wrong") or the check ("check_wrong")? JSON: {"verdict":"app_wrong|check_wrong","reason":"..."}`,
       },
     ],

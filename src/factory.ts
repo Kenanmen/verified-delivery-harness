@@ -318,8 +318,8 @@ export class Factory {
 
   private disputeFn(mold: Mold2, tools: any[], samples: string, record: (e: Record<string, unknown>) => Promise<void>) {
     const models = this.d.models!;
-    return async (check: Check, failures: string[]) => {
-      const v = await judgeDispute({ mold, check, failures, models });
+    return async (check: Check, failures: string[], trace?: string) => {
+      const v = await judgeDispute({ mold, check, failures, trace, models });
       await record({ type: "dispute", check: check.id, rules: check.rules, verdict: v.verdict, reason: v.reason, failures: failures.slice(0, 4) });
       if (v.verdict !== "check_wrong") return null;
       const fx = await fixChecks({ mold, tools, samples, models, wrong: [{ check, problem: v.reason }] });

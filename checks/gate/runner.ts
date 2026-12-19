@@ -76,6 +76,7 @@ export function fakeWorld(fixtures: Record<string, unknown>, tools: { name: stri
   const calls: { tool: string; args: Record<string, any>; result?: unknown }[] = [];
   const done = new Map<string, unknown>(); // idempotency_key -> first result (like the real services)
   let n = 0;
+  const used = new Map<unknown, number>(); // fixture entry -> times used
   let approvals = 0; // approval ids are numbered on their own: AP-1 for the first request, as the examiner is told
   return {
     calls,
@@ -86,9 +87,18 @@ export function fakeWorld(fixtures: Record<string, unknown>, tools: { name: stri
       const entry: { tool: string; args: Record<string, any>; result?: unknown } = { tool, args };
       calls.push(entry);
       const { idempotency_key: _i, ...plain } = args;
-      for (const e of fixtureList(fixtures[tool] ?? [])) {
-        if (e.match && !matches(e.match, plain)) continue;
-        if (e.error) throw new Error(`${tool}: ${e.error}`);
+      // Several entries matching the same call are a sequence (e.g. first 503, then the record):
+      // each is used once in order, and the last one repeats.
+      const hits = fixtureList(fixtures[tool] ?? []).filter((e) => !e.match || matches(e.match, plain));
+      if (hits.length) {
+        const e = hits.find((x) => !used.get(x)) ?? hits[hits.length - 1];
+        used.set(e, (used.get(e) ?? 0) + 1);
+        const r: any = e.returns;
+        const failing = e.error ?? (r && typeof r === "object" && !Array.isArray(r) && Object.keys(r).length <= 3 && (Number(r.error) >= 500 || Number(r.status) >= 500 || /unavailable|timeout/i.test(String(r.error ?? ""))) ? `${r.error ?? r.status} ${r.message ?? "service unavailable"}` : null);
+        if (failing) {
+          entry.result = { error: String(failing) };
+          throw new Error(`${tool}: ${failing}`);
+        }
         const out = structuredClone(e.returns ?? { ok: true });
         if (k) done.set(k, out);
         entry.result = out;
@@ -120,7 +130,13 @@ function compare(exp: Expect | undefined, status: string | null, calls: { tool: 
   const f: string[] = [];
   if (!exp) return f;
   exp = { ...exp, calls: exp.calls?.map((c) => ({ ...c, args: noKey(c.args) })), no_calls: exp.no_calls?.map((c) => ({ ...c, args: noKey(c.args) })) };
-  if (exp.status && status !== null && status.toLowerCase() !== exp.status.toLowerCase()) f.push(`status was "${status}", expected "${exp.status}"`);
+  // Only "still waiting" (deferred) versus "finished" is compared: whether a finished
+  // request is called "handled" or "rejected" is a label, and Sim Hours scores the
+  // outcome from the state of the world (the calls), not from that word.
+  if (exp.status && status !== null) {
+    const waiting = (x: string) => x.toLowerCase() === "deferred";
+    if (waiting(exp.status) !== waiting(status)) f.push(`status was "${status}", expected "${exp.status}" (${waiting(exp.status) ? "still waiting" : "finished"})`);
+  }
   for (const c of exp.calls ?? []) {
     const hit = calls.some((x) => x.tool === c.tool && (!c.args || matches(c.args, x.args)));
     if (!hit) {
@@ -153,7 +169,15 @@ export async function runChecks(srcDir: string, spec: { tools: any[]; mold: any;
     for (let run = 1; run <= runs; run++) {
       const state = await mkdtemp(path.join(tmpdir(), "gate-"));
       const world = fakeWorld(c.world ?? {}, spec.tools);
-      const app = frame.createRuntime({ version: "gate", mold: spec.mold, world, tools: spec.tools, stateDir: state, llm, logic, deadlineMs: 45000 });
+      // The model's readings go into the trace, so the builder and the arbiter can see them.
+      const tracedLlm = llm
+        ? async (t: string, i: string, j: boolean) => {
+            const out = await llm(t, i, j);
+            world.calls.push({ tool: "(model reading)", args: { task: t.slice(0, 200), text: i.slice(0, 200) }, result: out.slice(0, 300) });
+            return out;
+          }
+        : null;
+      const app = frame.createRuntime({ version: "gate", mold: spec.mold, world, tools: spec.tools, stateDir: state, llm: tracedLlm, logic, deadlineMs: 45000 });
       const trace: string[] = [];
       const appTrace: string[] = [];
       for (let i = 0; i < c.steps.length; i++) {
