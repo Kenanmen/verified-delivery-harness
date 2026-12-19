@@ -92,6 +92,7 @@ export const ESSENTIALS: { topic: string; asked: RegExp }[] = [
   { topic: "Any scheduled or recurring work (reports, summaries, reminders): when, what, and where it goes", asked: /schedul|daily|weekly|every (day|morning|week)|recurring|report|summary|prep list/i },
   { topic: "How messages to customers should read and be signed", asked: /repl(y|ies)|wording|tone|message.{0,20}(read|sound|sign)|sign(ed)? /i },
   { topic: "How success is measured", asked: /success|measure|goal|target/i },
+  { topic: "Exactly which kinds of work arrive (their names, e.g. ticket.created or schedule.<job>) and what each one carries", asked: /\bkinds?\b|deliver(y|ies)|arrive|payload|event|what (comes|arrives)/i },
   { topic: "Which errors or outages the systems have and how to handle them", asked: /error|fail|outage|down|retry|unavailable/i },
 ];
 export function uncoveredEssentials(questions: string[]): string[] {
@@ -346,7 +347,7 @@ function moldPrompt(context: string, transcript: string) {
     `Write the mold: the complete description the app will be built from. Use only what the request, documents and answers say. ` +
     `Every rule keeps its exact numbers and conditions, and cites its source: {"kind":"answer","ref":"A7","quote":"exact words from that answer"} or {"kind":"request","ref":"request","quote":"..."} or {"kind":"doc","ref":"<doc id>","quote":"..."}. ` +
     `Where nobody said something the app needs, add a default with your reason and who should confirm it. Do not invent rules.\n` +
-    `"work" lists every kind of delivery the app will receive (for example "ticket.created", or "schedule.<name>" for scheduled jobs), with the steps the app takes, naming rules by id.\n` +
+    `"work" lists every kind of delivery the app will receive, by its exact name. The contract's standard names: a customer message arrives as "ticket.created"; a scheduled job as "schedule.<job name>" (e.g. "schedule.daily_summary"). Use the exact names the people or documents give; otherwise these standard forms. Give the steps the app takes for each, naming rules by id.\n` +
     `JSON:\n{"summary":"...","success":[{"text":"...","source":{...}}],` +
     `"work":[{"kind":"...","description":"...","steps":["..."],"source":{...}}],` +
     `"rules":[{"id":"R1","text":"...","category":"decision|money|approval|escalation|reply|data|system|schedule|other","applies_to":["<kind> or all"],"source":{...}}],` +

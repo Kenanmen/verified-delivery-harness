@@ -101,7 +101,7 @@ setInterval(() => {
 
 // ---------- Relay transport ----------
 if (relayKey) {
-  startRelay({ url: relayUrl, key: relayKey, handlers, dataDir, onWebhook: (ev) => routeWebhook(null, ev) });
+  startRelay({ url: relayUrl, key: relayKey, handlers, dataDir, pollers: 4, onWebhook: (ev) => routeWebhook(null, ev) }); // 4: the most the relay allows
 }
 
 // ---------- HTTPS transport (and /health for any setup) ----------

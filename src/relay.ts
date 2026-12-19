@@ -116,7 +116,7 @@ export function startRelay(opts: RelayOptions): { stop: () => void } {
         failures = 0;
         const item = next?.item as Item | null;
         if (!item) continue;
-        await logItem({ poller: n, item });
+        void logItem({ poller: n, item }); // in the background: claim the item first, time counts
         await tool(client, "endpoint_inbox_ack", { message_id: item.message_id });
         const c = client;
         // Handle without blocking the poller, so a slow delivery doesn't hold up others.
