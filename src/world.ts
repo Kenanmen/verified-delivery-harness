@@ -20,6 +20,10 @@ export class WorldError extends Error {
 const TEMPORARY = /\b(503|502|504|unavailable|temporar|timeout|timed out|try again|brownout|overloaded|rate.?limit|429)\b/i;
 
 export class WorldClient {
+  // This client already retries temporary failures (the frame then does not repeat them).
+  readonly retriesTemporary = true;
+  // Set once Sim Hours says the run is over: no more calls with this run's token.
+  ended = false;
   private client: Client | null = null;
   private connecting: Promise<Client> | null = null;
 
@@ -58,13 +62,19 @@ export class WorldClient {
 
   // Calls a world tool and returns its result as data. Retries temporary failures.
   async call<T = any>(tool: string, args: Record<string, unknown>, opts: { retries?: number } = {}): Promise<T> {
-    const retries = opts.retries ?? 8;
+    // Sim Hours' guidance: about a 30 s limit per call, retries after 2, 4, 8 s, no tight loops.
+    const retries = opts.retries ?? 4;
+    if (this.ended) throw new WorldError(tool, "run_ended", "the run has ended; no more calls with its token");
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
       const started = Date.now();
       try {
         const client = await this.connected();
-        const res = await client.callTool({ name: tool, arguments: args });
+        let timer: NodeJS.Timeout | undefined;
+        const res = await Promise.race([
+          client.callTool({ name: tool, arguments: args }),
+          new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new Error(`${tool} timed out after 30 s`)), 30000))),
+        ]).finally(() => clearTimeout(timer));
         const text = (res.content as { type: string; text?: string }[] | undefined)?.find((c) => c.type === "text")?.text ?? "";
         let data: any = res.structuredContent;
         if (data === undefined && text) {
@@ -83,6 +93,7 @@ export class WorldClient {
           const message = (e && typeof e === "object" ? e.message : null) || text || "error";
           const err = new WorldError(tool, String(code), String(message));
           await this.log({ tool, args, attempt, ms: Date.now() - started, ok: false, error: err.message });
+          if (ENDED.test(`${code} ${message}`)) this.ended = true;
           if (TEMPORARY.test(`${code} ${message}`) && attempt < retries) {
             lastError = err;
             await sleep(backoff(attempt));
@@ -107,6 +118,11 @@ export class WorldClient {
         return out as T;
       } catch (err) {
         if (err instanceof WorldError) throw err;
+        // The run is over (e.g. 401 for an expired token): stop, never retry.
+        if (ENDED.test(String(err))) {
+          this.ended = true;
+          throw new WorldError(tool, "run_ended", String(err).slice(0, 200));
+        }
         // Network-level failure: reconnect and retry.
         lastError = err;
         await this.log({ tool, args, attempt, ms: Date.now() - started, ok: false, error: String(err) });
@@ -133,5 +149,7 @@ export class WorldClient {
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// About 35 s of retries in all: enough to ride out a help-desk outage inside a 60-120 s delivery.
-const backoff = (attempt: number) => Math.min(250 * 2 ** attempt, 8000);
+// 2, 4, 8, 8 s (Sim Hours' guidance): about 22 s of waiting in all, inside a 60-120 s delivery.
+const backoff = (attempt: number) => Math.min(2000 * 2 ** attempt, 8000);
+// Answers that mean the run is over (its tokens are no longer good).
+const ENDED = /run_ended|run has ended|run.?(is )?closed|token.{0,20}(expired|invalid|revoked)|unauthori[sz]ed|forbidden/i;

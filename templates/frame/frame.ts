@@ -164,6 +164,8 @@ export function createRuntime(o: RuntimeOptions) {
         if (takesKey.has(tool) && !a.idempotency_key) a.idempotency_key = opts?.key ? `${tool}:${opts.key}`.slice(0, 190) : deriveKey(tool, a);
         // Temporary failures (503, unavailable, timeouts) are retried here, so the app
         // behaves the same in the gate as against the real services.
+        // A world client that retries by itself (the real one) is not retried again here.
+        const maxAttempts = (o.world as any).retriesTemporary ? 0 : 5;
         for (let attempt = 0; ; attempt++) {
           const started = Date.now();
           try {
@@ -172,7 +174,7 @@ export function createRuntime(o: RuntimeOptions) {
             return out;
           } catch (err) {
             void log({ request_id: requestId, tool, args: redact(a), ms: Date.now() - started, ok: false, attempt, error: String(err).slice(0, 300) });
-            if (attempt >= 5 || !/\b(503|502|504|429|unavailable|temporar|timeout|timed out|try again|overloaded)\b/i.test(String(err))) throw err;
+            if (attempt >= maxAttempts || !/\b(503|502|504|429|unavailable|temporar|timeout|timed out|try again|overloaded)\b/i.test(String(err))) throw err;
             await new Promise((r) => setTimeout(r, 200 * 2 ** attempt));
           }
         }
@@ -287,7 +289,8 @@ export function createRuntime(o: RuntimeOptions) {
     },
     // Fallback for a lost approval webhook: ask the approval service directly.
     async pollPendingApprovals() {
-      if (!getApproval) return;
+      // Once the run has ended, its token is not used again.
+      if (!getApproval || (o.world as any).ended) return;
       let files: string[] = [];
       try {
         files = (await readdir(dir("pending"))).filter((f) => f.endsWith(".json"));
