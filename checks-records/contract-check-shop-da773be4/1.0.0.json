@@ -1,0 +1,212 @@
+[
+  {
+    "id": "C1_1",
+    "title": "refunds requested amount when below paid",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "TICK-101"
+          },
+          "returns": {
+            "customer": "CUST-1",
+            "order_id": "ORD-101",
+            "channel": "email",
+            "text": "Please refund 3000 pence.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "ORD-101"
+          },
+          "returns": {
+            "paid": 5000,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 5000
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "TICK-101"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "ORD-101",
+                "amount": 3000
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C1_2",
+    "title": "caps refund at paid amount when request exceeds it",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "TICK-102"
+          },
+          "returns": {
+            "customer": "CUST-2",
+            "order_id": "ORD-102",
+            "channel": "email",
+            "text": "I want 8000 pence back.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "ORD-102"
+          },
+          "returns": {
+            "paid": 5000,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 5000
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "TICK-102"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "ORD-102",
+                "amount": 5000,
+                "reason": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "TICK-102",
+                "text": {
+                  "$contains": "refunded"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C1_3",
+    "title": "refunds full paid amount when request equals it",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "TICK-103"
+          },
+          "returns": {
+            "customer": "CUST-3",
+            "order_id": "ORD-103",
+            "channel": "email",
+            "text": "Refund the full 5000 pence please.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "ORD-103"
+          },
+          "returns": {
+            "paid": 5000,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 5000
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "TICK-103"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "ORD-103",
+                "amount": 5000,
+                "reason": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "TICK-103",
+                "text": {
+                  "$contains": "refunded"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  }
+]

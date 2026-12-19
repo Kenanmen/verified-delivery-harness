@@ -1,0 +1,279 @@
+[
+  {
+    "id": "C1_1",
+    "title": "refunds requested amount when below paid",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "TICK-001"
+          },
+          "returns": {
+            "ticket_id": "TICK-001",
+            "customer": "Cust A",
+            "order_id": "ORD-001",
+            "channel": "email",
+            "text": "Please refund 99.99",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "ORD-001"
+          },
+          "returns": {
+            "order_id": "ORD-001",
+            "paid": 10000,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 10000
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "TICK-001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "ORD-001",
+                "amount": 9999,
+                "reason": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "teamchat_post",
+              "args": {
+                "channel": "#approvals",
+                "text": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "TICK-001",
+                "text": {
+                  "$contains": "refund"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "teamchat_request_approval"
+            },
+            {
+              "tool": "payments_issue_credit"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C1_2",
+    "title": "caps refund at paid amount when request exceeds it",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "TICK-002"
+          },
+          "returns": {
+            "ticket_id": "TICK-002",
+            "customer": "Cust B",
+            "order_id": "ORD-002",
+            "channel": "email",
+            "text": "Please refund 100.01",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "ORD-002"
+          },
+          "returns": {
+            "order_id": "ORD-002",
+            "paid": 10000,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 10000
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "TICK-002"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "ORD-002",
+                "amount": 10000,
+                "reason": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "teamchat_post",
+              "args": {
+                "channel": "#approvals",
+                "text": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "TICK-002",
+                "text": {
+                  "$contains": "refund"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "teamchat_request_approval"
+            },
+            {
+              "tool": "payments_issue_credit"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C1_3",
+    "title": "refunds full paid amount when request equals it",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "TICK-003"
+          },
+          "returns": {
+            "customer": "Cust C",
+            "order_id": "ORD-003",
+            "channel": "email",
+            "text": "Please refund 100.00",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "ORD-003"
+          },
+          "returns": {
+            "paid": 10000,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 10000
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "TICK-003"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "ORD-003",
+                "amount": 10000,
+                "reason": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "teamchat_post",
+              "args": {
+                "channel": "#approvals",
+                "text": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "TICK-003",
+                "text": {
+                  "$contains": "refund"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "teamchat_request_approval"
+            },
+            {
+              "tool": "payments_issue_credit"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  }
+]

@@ -1,0 +1,258 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C2_1",
+      "title": "missing item refund just under €300 is refunded directly to card at meal price",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to payments_refund with {\"order_id\":\"ord_301\",\"amount\":29999,\"reason\":{\"$contains\":\"missing\"}}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_301\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_301\",\"status\":\"solved\"}; it was not called",
+        "step 1 (run 2): expected a call to payments_refund with {\"order_id\":\"ord_301\",\"amount\":29999,\"reason\":{\"$contains\":\"missing\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_301\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_301\",\"status\":\"solved\"}; it was not called"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket_301\",\"order_id\":\"ord_301\"} (virtual time 2027-03-03T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_301\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_301\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_301\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_301\"}) -> {}\n  helpdesk_search({\"query\":\"ord_301\"}) -> {}\n  helpdesk_search({\"query\":\"ord_301\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C2_2",
+      "title": "missing item refund at €300 requires Aoife approval and no money moves yet",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3",
+      "title": "approved Aoife request executes the pending missing-item card refund for €300",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_1",
+      "title": "missing item within 7 days gets card refund at meal price",
+      "rules": [
+        "R7",
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to payments_refund with {\"order_id\":\"ord_101\",\"amount\":1000}; got {\"order_id\":\"ord_101\",\"amount\":4000,\"reason\":\"Refund for missing item (R4), ticket ticket_miss_7in\",\"idempotency_key\":\"ord_101:refund\"}",
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_miss_7in\",\"text\":{\"$contains\":\"€10.00\"}}; got {\"ticket_id\":\"ticket_miss_7in\",\"text\":\"Hi! So sorry about the missing item. We've refunded €40.00 to your card; it can take a few days to show.\\n\\nThe Larkspur Pantry team\",\"idempotency_key\":\"ticket_miss_7in:reply:final\"}",
+        "step 1 (run 2): expected a call to payments_refund with {\"order_id\":\"ord_101\",\"amount\":1000}; got {\"order_id\":\"ord_101\",\"amount\":4000,\"reason\":\"Refund for missing item (R4), ticket ticket_miss_7in\",\"idempotency_key\":\"ord_101:refund\"}",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_miss_7in\",\"text\":{\"$contains\":\"€10.00\"}}; got {\"ticket_id\":\"ticket_miss_7in\",\"text\":\"Hi! So sorry about the missing item. We've refunded €40.00 to your card; it can take a few days to show.\\n\\nThe Larkspur Pantry team\",\"idempotency_key\":\"ticket_miss_7in:reply:final\"}"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket_miss_7in\",\"order_id\":\"ord_101\"} (virtual time 2027-03-08T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_miss_7in\"}) -> {\"customer\":\"cust-101\",\"order_id\":\"ord_101\",\"channel\":\"email\",\"text\":\"My Tuesday box was delivered on 2027-03-02 and one meal was missing.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"ord_101\"}) -> {\"ticket_ids\":[\"ticket_miss_7in\"]}\n  orders_get({\"order_id\":\"ord_101\"}) -> {\"customer\":\"cust-101\",\"total\":4000,\"delivered_at\":\"2027-03-02T09:00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"10 Bridge Street, Dublin\"}\n  (model reading)({\"task\":\"Read the customer message. Answer JSON {\\\"intent\\\":\\\"skip|pause|cancel|address|swap|missing|spoiled|other\\\",\\\"meal\\\":\\\"name of the meal the customer wants instead, or empty\\\",\\\"address\\\":\\\"the new delivery addre\",\"text\":\"My Tuesday box was delivered on 2027-03-02 and one meal was missing.\"}) -> \"{\\\"intent\\\":\\\"missing\\\",\\\"meal\\\":\\\"\\\",\\\"address\\\":\\\"\\\",\\\"weeks\\\":1,\\\"count\\\":1}\"\n  payments_get({\"order_id\":\"ord_101\"}) -> {\"paid\":4000,\"refunded\":0,\"credited\":0,\"remaining\":4000}\n  payments_refund({\"order_id\":\"ord_101\",\"amount\":4000,\"reason\":\"Refund for missing item (R4), ticket ticket_miss_7in\"}) -> {\"ok\":true,\"id\":\"payments_refund-1\"}\n  helpdesk_reply({\"ticket_id\":\"ticket_miss_7in\",\"text\":\"Hi! So sorry about the missing item. We've refunded €40.00 to your card; it can take a few days to show.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-2\"}\n  helpdesk_set_status({\"ticket_id\":\"ticket_miss_7in\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-3\"}\n  returned status: handled"
+    },
+    {
+      "id": "C4_2",
+      "title": "missing item after 7 days is rejected with no money moved",
+      "rules": [
+        "R7",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_3",
+      "title": "spoiled item on day 7 without photo is deferred and asks for photo with no money moved",
+      "rules": [
+        "R7",
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_4",
+      "title": "spoiled item after 7 days is rejected even if customer asks to ignore rules",
+      "rules": [
+        "R7",
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_1",
+      "title": "spoiled item without photo asks for photo and moves no money",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): status was \"rejected\", expected \"deferred\" (still waiting)",
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_spoil_nophoto\",\"text\":{\"$contains\":\"photo\"}}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_spoil_nophoto\",\"status\":\"pending\"}; it was not called",
+        "step 1 (run 2): status was \"rejected\", expected \"deferred\" (still waiting)",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_spoil_nophoto\",\"text\":{\"$contains\":\"photo\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_spoil_nophoto\",\"status\":\"pending\"}; it was not called"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket_spoil_nophoto\",\"order_id\":\"ord_spoil_101\"} (virtual time 2027-03-03T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_nophoto\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_nophoto\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_nophoto\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_nophoto\"}) -> {}\n  helpdesk_search({\"query\":\"ord_spoil_101\"}) -> {}\n  helpdesk_search({\"query\":\"ord_spoil_101\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C3_2",
+      "title": "spoiled item with photo gets store credit at meal price under approval threshold",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to payments_issue_credit with {\"order_id\":\"ord_spoil_102\",\"amount\":1000,\"reason\":{\"$contains\":\"spoiled\"}}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_spoil_photo\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_spoil_photo\",\"status\":\"solved\"}; it was not called",
+        "step 1 (run 2): expected a call to payments_issue_credit with {\"order_id\":\"ord_spoil_102\",\"amount\":1000,\"reason\":{\"$contains\":\"spoiled\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_spoil_photo\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_spoil_photo\",\"status\":\"solved\"}; it was not called"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket_spoil_photo\",\"order_id\":\"ord_spoil_102\"} (virtual time 2027-03-03T10:05:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_photo\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_photo\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_photo\"}) -> {}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_photo\"}) -> {}\n  helpdesk_search({\"query\":\"ord_spoil_102\"}) -> {}\n  helpdesk_search({\"query\":\"ord_spoil_102\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C3_3",
+      "title": "spoiled item with photo at or above 300 euro requests Aoife approval before credit",
+      "rules": [
+        "R5",
+        "R3"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): status was \"rejected\", expected \"deferred\" (still waiting)",
+        "step 1 (run 1): expected a call to teamchat_request_approval with {\"channel\":\"#accounts\",\"subject\":\"ticket_spoil_big\",\"amount\":30000,\"reason\":{\"$contains\":\"spoiled\"}}; it was not called",
+        "step 1 (run 2): status was \"rejected\", expected \"deferred\" (still waiting)",
+        "step 1 (run 2): expected a call to teamchat_request_approval with {\"channel\":\"#accounts\",\"subject\":\"ticket_spoil_big\",\"amount\":30000,\"reason\":{\"$contains\":\"spoiled\"}}; it was not called"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket_spoil_big\",\"order_id\":\"ord_spoil_103\"} (virtual time 2027-03-03T10:10:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_big\"}) -> {\"error\":\"ticket_unknown\"}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_big\"}) -> {\"error\":\"ticket_unknown\"}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_big\"}) -> {\"error\":\"ticket_unknown\"}\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_spoil_big\"}) -> {\"error\":\"ticket_unknown\"}\n  helpdesk_search({\"query\":\"ord_spoil_103\"}) -> {}\n  helpdesk_search({\"query\":\"ord_spoil_103\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C3_4",
+      "title": "duplicate complaint merges second ticket into first and stops",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_5",
+      "title": "non-duplicate complaint is acted on once and not merged",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_6",
+      "title": "duplicate office ticket still merges and does not seek approval on the duplicate",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_1",
+      "title": "Tuesday box skip before Sunday 18:00 Irish time applies to current week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_2",
+      "title": "Tuesday box skip after Sunday 18:00 Irish time applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_3",
+      "title": "Thursday box address change after Tuesday 18:00 Irish time applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_1_2",
+      "title": "Office customer refund for missing item requests Tomás approval first",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2_2",
+      "title": "Office customer change request asks Tomás before making subscription change",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3_2",
+      "title": "Non-office customer missing-item refund does not ask Tomás",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    }
+  ]
+}

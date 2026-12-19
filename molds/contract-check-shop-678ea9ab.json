@@ -1,0 +1,103 @@
+{
+  "product_id": "contract-check-shop-678ea9ab",
+  "client_name": "Contract check shop",
+  "mold_version": "policy-1.1.0",
+  "template": "refund-desk",
+  "request": "Build an app that refunds what each ticket asks for and tells the customer.",
+  "policy": {
+    "version": "policy-1.1.0",
+    "refundWindowDays": 30,
+    "holidayWindow": null,
+    "lateWindowEndDay": 60,
+    "lateCreditBonusPct": 0,
+    "defectCoverDays": 365,
+    "labelFee": 8,
+    "incompleteDeductionPct": 15,
+    "approvalLimit": 250,
+    "maxReturnsIn90Days": 3,
+    "approvalChannel": "#refund-approvals",
+    "signature": "Halden Trail Support"
+  },
+  "decisions": {
+    "approvalLimit": {
+      "value": 250,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "labelFee": {
+      "value": 8,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "refundWindowDays": {
+      "value": 30,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "lateWindowEndDay": {
+      "value": 60,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "defectCoverDays": {
+      "value": 365,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "incompleteDeductionPct": {
+      "value": 15,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "maxReturnsIn90Days": {
+      "value": 3,
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "approvalChannel": {
+      "value": "#refund-approvals",
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "signature": {
+      "value": "Halden Trail Support",
+      "source": "DEFAULT: template value; nobody stated it"
+    },
+    "timeZone": {
+      "value": "America/New_York",
+      "source": "DEFAULT: world description says the shop runs on US Eastern time; confirm with IT"
+    },
+    "labelOnReturn": {
+      "value": "create a label (free on our error, charged otherwise) and deduct the fee from the refund",
+      "source": "DEFAULT: brief's examples deduct $8 from the refund; confirm with finance whether a charged label is also wanted"
+    },
+    "handToPersonReply": {
+      "value": "short acknowledgement reply, internal note, status with_person",
+      "source": "DEFAULT: brief only says 'hand to a person'"
+    },
+    "change_order": {
+      "value": [],
+      "source": "change order check-change-1 from the client"
+    },
+    "change_not_understood": {
+      "value": [
+        "From now on, post every refund in #approvals too."
+      ],
+      "source": "DEFAULT: kept the previous rules for these sentences"
+    }
+  },
+  "success": [
+    "Routine tickets closed without a person (target from the head of customer operations)",
+    "Zero refunds that break the policy"
+  ],
+  "defaults_to_confirm": [
+    "approvalLimit",
+    "labelFee",
+    "refundWindowDays",
+    "lateWindowEndDay",
+    "defectCoverDays",
+    "incompleteDeductionPct",
+    "maxReturnsIn90Days",
+    "approvalChannel",
+    "signature",
+    "timeZone",
+    "labelOnReturn",
+    "handToPersonReply"
+  ],
+  "sources": {
+    "questions_asked": 4,
+    "policy_pages": []
+  }
+}

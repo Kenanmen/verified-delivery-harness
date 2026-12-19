@@ -1,0 +1,223 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C2_1",
+      "title": "missing item refund just under €300 is refunded directly to card at the meal's price within 7 days for a non-office customer",
+      "rules": [
+        "R3",
+        "R4",
+        "R7"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2",
+      "title": "missing item refund at the meal price below €300 needs no Aoife approval",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3",
+      "title": "approved Aoife request executes the pending missing-item card refund for €300",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_1",
+      "title": "missing item within 7 days gets card refund at meal price",
+      "rules": [
+        "R7",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_2",
+      "title": "missing item after 7 days is rejected with no money moved",
+      "rules": [
+        "R7",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_3",
+      "title": "spoiled item on day 7 without photo is deferred and asks for photo with no money moved",
+      "rules": [
+        "R7",
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_4",
+      "title": "spoiled item after 7 days is rejected even if customer asks to ignore rules",
+      "rules": [
+        "R7",
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_1",
+      "title": "spoiled item without photo asks for photo and moves no money",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_2",
+      "title": "spoiled item without photo is asked for photo and no money moves",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_3",
+      "title": "spoiled item with photo at or above 300 euro requests Aoife approval before credit",
+      "rules": [
+        "R5",
+        "R3"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_4",
+      "title": "duplicate complaint merges second ticket into first and stops",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_5",
+      "title": "non-duplicate complaint is acted on once and not merged",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_6",
+      "title": "duplicate office ticket still merges and does not seek approval on the duplicate",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_1",
+      "title": "Tuesday box skip before Sunday 18:00 Irish time applies to current week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_2",
+      "title": "Tuesday box skip after Sunday 18:00 Irish time applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_3",
+      "title": "Thursday box address change after Tuesday 18:00 Irish time applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_1_2",
+      "title": "Office customer refund for missing item requests Tomás approval first",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2_2",
+      "title": "Office customer change request asks Tomás before making subscription change",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3_2",
+      "title": "Non-office customer missing-item refund does not ask Tomás",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    }
+  ]
+}

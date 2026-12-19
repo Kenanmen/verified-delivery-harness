@@ -1,0 +1,160 @@
+{
+  "format": "mold/2",
+  "product_id": "contract-check-shop-78c6760b",
+  "client_name": "Contract check shop",
+  "mold_version": "1.1.0",
+  "request": "Build an app that refunds what each ticket asks for and tells the customer.",
+  "people": [
+    {
+      "id": "sam",
+      "name": "Sam · Shop owner",
+      "role": "shop-owner"
+    }
+  ],
+  "sources": {
+    "questions_asked": 9,
+    "docs": [],
+    "change_orders": [
+      "check-change-1"
+    ]
+  },
+  "created_at": "2026-12-19T12:50:27.176Z",
+  "summary": "An app that checks contracts, refunds what each ticket asks for up to what was paid, and tells the customer. Change check-change-1: Updated R1 to also post every refund in the #approvals channel. Effective: immediately for all new ticket.created events.",
+  "success": [
+    {
+      "text": "Refund what each ticket asks for and tells the customer.",
+      "source": {
+        "kind": "request",
+        "ref": "request",
+        "quote": "Build an app that refunds what each ticket asks for and tells the customer."
+      }
+    }
+  ],
+  "services": [
+    {
+      "tool": "helpdesk_get_ticket",
+      "purpose": "Get ticket details including customer, order id, channel, text, status, reply count, and merged ticket."
+    },
+    {
+      "tool": "helpdesk_merge",
+      "purpose": "Merge a duplicate ticket into another."
+    },
+    {
+      "tool": "helpdesk_reply",
+      "purpose": "Send the customer a reply on a ticket."
+    },
+    {
+      "tool": "helpdesk_search",
+      "purpose": "Find ids of tickets for an order id or a customer id."
+    },
+    {
+      "tool": "helpdesk_set_status",
+      "purpose": "Set a ticket's status to open, pending, solved, or closed."
+    },
+    {
+      "tool": "payments_get",
+      "purpose": "Get paid, refunded, credited, and remaining amounts of an order in minor units."
+    },
+    {
+      "tool": "payments_issue_credit",
+      "purpose": "Give store credit against an order."
+    },
+    {
+      "tool": "payments_refund",
+      "purpose": "Refund part or all of an order to the card it was paid with."
+    },
+    {
+      "tool": "teamchat_get_approval",
+      "purpose": "Get one approval request and its status."
+    },
+    {
+      "tool": "teamchat_post",
+      "purpose": "Post a message to a team chat channel."
+    },
+    {
+      "tool": "teamchat_request_approval",
+      "purpose": "Ask the approver to approve an amount for a subject."
+    }
+  ],
+  "work": [
+    {
+      "kind": "ticket.created",
+      "description": "A customer message arrives requesting a refund.",
+      "payload": [
+        "ticket_id",
+        "order_id"
+      ],
+      "steps": [
+        "Check ticket and payment details",
+        "Process refund up to what was paid based on customer request",
+        "Tell the customer"
+      ],
+      "source": {
+        "kind": "request",
+        "ref": "request",
+        "quote": "Build an app that refunds what each ticket asks for and tells the customer."
+      }
+    },
+    {
+      "kind": "schedule.daily_summary",
+      "description": "Daily scheduled task at 09:00",
+      "payload": [],
+      "steps": [
+        "Run scheduled task at 09:00 for the test shop"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A8",
+        "quote": "At 09:00: The test shop gets a handful of orders a day."
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Refund what the customer asks for, up to what they paid, and post every refund in #approvals too.",
+      "category": "money",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "change",
+        "ref": "check-change-1",
+        "quote": "post every refund in #approvals too"
+      }
+    },
+    {
+      "id": "R2",
+      "text": "At 09:00, handle operations for the test shop which gets a handful of orders a day.",
+      "category": "schedule",
+      "applies_to": [
+        "schedule.daily_summary"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A8",
+        "quote": "At 09:00: The test shop gets a handful of orders a day."
+      }
+    }
+  ],
+  "replies": {
+    "style": "Tell the customer the refund outcome.",
+    "signature": null,
+    "source": {
+      "kind": "request",
+      "ref": "request",
+      "quote": "tells the customer"
+    }
+  },
+  "defaults": [
+    {
+      "id": "D1",
+      "decision": "Send a daily summary message to a default team chat channel at 09:00.",
+      "reason": "Sam mentioned an 09:00 schedule for the test shop but did not specify the exact report content or channel.",
+      "confirm_with": "sam"
+    }
+  ],
+  "open_questions": [
+    "What specific daily report or task should the app run at 09:00, and which team chat channel should it be sent to?"
+  ]
+}

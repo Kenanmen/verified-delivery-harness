@@ -1,0 +1,235 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C2_1",
+      "title": "missing item refund just under €300 is refunded directly to card at the meal's price within 7 days for a non-office customer",
+      "rules": [
+        "R3",
+        "R4",
+        "R7"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2",
+      "title": "missing item refund at €300 requires Aoife approval and no money moves yet",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): status was \"handled\", expected \"deferred\" (still waiting)",
+        "step 1 (run 1): expected a call to teamchat_request_approval with {\"channel\":\"#accounts\",\"subject\":\"ticket_302\",\"amount\":30000,\"reason\":{\"$contains\":\"missing\"}}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_302\",\"text\":{\"$contains\":\"€300.00\"}}; got {\"ticket_id\":\"ticket_302\",\"text\":\"Hi! So sorry about the missing item. We've refunded €10.00 to your card; it can take a few days to show.\\n\\nThe Larkspur Pantry team\",\"idempotency_key\":\"ticket_302:reply:final\"}",
+        "step 1 (run 1): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_302\",\"status\":\"pending\"}; got {\"ticket_id\":\"ticket_302\",\"status\":\"solved\",\"idempotency_key\":\"ticket_302:status:final\"}",
+        "step 1 (run 1): must not call payments_refund; it was called with {\"order_id\":\"ord_302\",\"amount\":1000,\"reason\":\"Refund for missing item (R4), ticket ticket_302\",\"idempotency_key\":\"ord_302:refund\"}",
+        "step 1 (run 2): status was \"handled\", expected \"deferred\" (still waiting)",
+        "step 1 (run 2): expected a call to teamchat_request_approval with {\"channel\":\"#accounts\",\"subject\":\"ticket_302\",\"amount\":30000,\"reason\":{\"$contains\":\"missing\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket_302\",\"text\":{\"$contains\":\"€300.00\"}}; got {\"ticket_id\":\"ticket_302\",\"text\":\"Hi! So sorry about the missing item. We've refunded €10.00 to your card; it can take a few days to show.\\n\\nThe Larkspur Pantry team\",\"idempotency_key\":\"ticket_302:reply:final\"}",
+        "step 1 (run 2): expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket_302\",\"status\":\"pending\"}; got {\"ticket_id\":\"ticket_302\",\"status\":\"solved\",\"idempotency_key\":\"ticket_302:status:final\"}",
+        "step 1 (run 2): must not call payments_refund; it was called with {\"order_id\":\"ord_302\",\"amount\":1000,\"reason\":\"Refund for missing item (R4), ticket ticket_302\",\"idempotency_key\":\"ord_302:refund\"}"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket_302\",\"order_id\":\"ord_302\"} (virtual time 2027-03-03T10:05:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket_302\"}) -> {\"customer\":\"cust_302\",\"order_id\":\"ord_302\",\"channel\":\"email\",\"text\":\"A meal was missing from my delivery.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"ord_302\"}) -> {\"ticket_ids\":[\"ticket_302\"]}\n  orders_get({\"order_id\":\"ord_302\"}) -> {\"customer\":\"cust_302\",\"total\":30000,\"delivered_at\":\"2027-03-02T09:00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"44 Manor Road, Cork\"}\n  (model reading)({\"task\":\"Read the customer message. Answer JSON {\\\"intent\\\":\\\"skip|pause|cancel|address|swap|missing|spoiled|other\\\",\\\"meal\\\":\\\"name of the meal the customer wants instead, or empty\\\",\\\"address\\\":\\\"the new delivery addre\",\"text\":\"A meal was missing from my delivery.\"}) -> \"{\\\"intent\\\":\\\"missing\\\",\\\"meal\\\":\\\"\\\",\\\"address\\\":\\\"\\\",\\\"weeks\\\":1,\\\"count\\\":1}\"\n  payments_get({\"order_id\":\"ord_302\"}) -> {\"paid\":30000,\"refunded\":0,\"credited\":0,\"remaining\":30000}\n  payments_refund({\"order_id\":\"ord_302\",\"amount\":1000,\"reason\":\"Refund for missing item (R4), ticket ticket_302\"}) -> {\"ok\":true,\"id\":\"payments_refund-1\"}\n  helpdesk_reply({\"ticket_id\":\"ticket_302\",\"text\":\"Hi! So sorry about the missing item. We've refunded €10.00 to your card; it can take a few days to show.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-2\"}\n  helpdesk_set_status({\"ticket_id\":\"ticket_302\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-3\"}\n  returned status: handled"
+    },
+    {
+      "id": "C2_3",
+      "title": "approved Aoife request executes the pending missing-item card refund for €300",
+      "rules": [
+        "R3",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_1",
+      "title": "missing item within 7 days gets card refund at meal price",
+      "rules": [
+        "R7",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_2",
+      "title": "missing item after 7 days is rejected with no money moved",
+      "rules": [
+        "R7",
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_3",
+      "title": "spoiled item on day 7 without photo is deferred and asks for photo with no money moved",
+      "rules": [
+        "R7",
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_4",
+      "title": "spoiled item after 7 days is rejected even if customer asks to ignore rules",
+      "rules": [
+        "R7",
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_1",
+      "title": "spoiled item without photo asks for photo and moves no money",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_2",
+      "title": "spoiled item without photo is asked for photo and no money moves",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_3",
+      "title": "spoiled item with photo at or above 300 euro requests Aoife approval before credit",
+      "rules": [
+        "R5",
+        "R3"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_4",
+      "title": "duplicate complaint merges second ticket into first and stops",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_5",
+      "title": "non-duplicate complaint is acted on once and not merged",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_6",
+      "title": "duplicate office ticket still merges and does not seek approval on the duplicate",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_1",
+      "title": "Tuesday box skip before Sunday 18:00 Irish time applies to current week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_2",
+      "title": "Tuesday box skip after Sunday 18:00 Irish time applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_3",
+      "title": "Thursday box address change after Tuesday 18:00 Irish time applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_1_2",
+      "title": "Office customer refund for missing item requests Tomás approval first",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2_2",
+      "title": "Office customer change request asks Tomás before making subscription change",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3_2",
+      "title": "Non-office customer missing-item refund does not ask Tomás",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    }
+  ]
+}

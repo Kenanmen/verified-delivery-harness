@@ -1,0 +1,60 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C2_1",
+      "title": "runs the daily routine at 09:00",
+      "rules": [
+        "R2"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_2",
+      "title": "does not run the daily routine outside 09:00",
+      "rules": [
+        "R2"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_1",
+      "title": "refunds requested amount when within paid and posts to approvals",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_2",
+      "title": "caps refund at remaining paid amount and posts to approvals",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_3",
+      "title": "does not refund or post approval when nothing was paid",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    }
+  ]
+}

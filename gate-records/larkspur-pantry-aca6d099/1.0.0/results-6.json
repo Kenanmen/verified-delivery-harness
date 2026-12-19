@@ -1,0 +1,270 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C1_1",
+      "title": "Missing item is refunded to the card at the meal price",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to payments_refund with {\"order_id\":\"order-1001\",\"amount\":1250}; it was not called",
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-1001\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 2): expected a call to payments_refund with {\"order_id\":\"order-1001\",\"amount\":1250}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-1001\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-1001\",\"order_id\":\"order-1001\"} (virtual time 2027-03-03T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-1001\"}) -> {\"customer\":\"cust-101\",\"order_id\":\"order-1001\",\"channel\":\"email\",\"text\":\"Missing the roast chicken meal\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-101\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"yes\"\n  orders_get({\"order_id\":\"order-1001\"}) -> {\"customer\":\"cust-101\",\"total\":1250,\"delivered_at\":\"2027-03-01T18:00:00+00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"12 High Street, Dublin\"}\n  orders_search({\"customer\":\"cust-101\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C1_2",
+      "title": "Missing item older than 7 days is not refunded",
+      "rules": [
+        "R1",
+        "R8"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-1002\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-1002\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-1002\",\"order_id\":\"order-1002\"} (virtual time 2027-03-15T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-1002\"}) -> {\"customer\":\"cust-102\",\"order_id\":\"order-1002\",\"channel\":\"email\",\"text\":\"Missing the roast chicken meal\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-102\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing the roast chicken meal\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-1002\"}) -> {\"customer\":\"cust-102\",\"total\":1250,\"delivered_at\":\"2027-03-01T18:00:00+00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"12 High Street, Dublin\"}\n  orders_search({\"customer\":\"cust-102\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C2_1",
+      "title": "Spoiled item with photo gets store credit at meal price",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-2001\",\"order_id\":\"order-2001\"} (virtual time 2027-03-03T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-2001\"}) -> {\"customer\":\"cust-201\",\"order_id\":\"order-2001\",\"channel\":\"email\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-201\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message or ticket include a photo or image of the spoiled or damaged item?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled. Photo: https://example.com/milk.jpg\"}) -> \"yes\"\n  orders_get({\"order_id\":\"order-2001\"}) -> {\"customer\":\"cust-201\",\"total\":800,\"delivered_at\":\"2027-03-01T18:00:00+00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"12 High Street, Dublin\"}\n  payments_get({\"order_id\":\"order-2001\"}) -> {\"paid\":800,\"refunded\":0,\"credited\":0,\"remaining\":800}\n  payments_issue_credit({\"order_id\":\"order-2001\",\"amount\":800,\"reason\":\"Spoiled items store credit\"}) -> {\"ok\":true,\"id\":\"payments_issue_credit-1\"}\n  helpdesk_set_status({\"ticket_id\":\"ticket-2001\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-2\"}\n  helpdesk_reply({\"ticket_id\":\"ticket-2001\",\"text\":\"Hello,\\n\\nThank you for providing the photo. We have issued store credit to your account for the spoiled item.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  returned status: handled"
+    },
+    {
+      "id": "C2_2",
+      "title": "Spoiled item without photo asks for photo and moves no money",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-2002\",\"order_id\":\"order-2002\"} (virtual time 2027-03-03T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-2002\"}) -> {\"customer\":\"cust-202\",\"order_id\":\"order-2002\",\"channel\":\"email\",\"text\":\"The milk was spoiled.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-202\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message or ticket include a photo or image of the spoiled or damaged item?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The milk was spoiled.\"}) -> \"no\"\n  helpdesk_set_status({\"ticket_id\":\"ticket-2002\",\"status\":\"pending\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-1\"}\n  helpdesk_reply({\"ticket_id\":\"ticket-2002\",\"text\":\"Hello,\\n\\nWe are very sorry your item was spoiled or damaged. Could you please reply with a photo of the item so we can issue store credit for you?\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-2\"}\n  returned status: deferred"
+    },
+    {
+      "id": "C2_1_2",
+      "title": "Skip requested after Thursday cutoff applies to following week's box",
+      "rules": [
+        "R3"
+      ],
+      "critical": false,
+      "passed": false,
+      "failures": [
+        "step 1: expected a call to subscription_skip with {\"subscription_id\":\"sub-001\",\"week\":\"2027-03-11\"}; it was not called",
+        "step 1: expected a call to helpdesk_reply with {\"ticket_id\":\"T-101\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1: expected a call to helpdesk_set_status with {\"ticket_id\":\"T-101\",\"status\":\"solved\"}; it was not called"
+      ],
+      "runs": 1,
+      "trace": "delivery ticket.created {\"ticket_id\":\"T-101\",\"order_id\":\"order-001\"} (virtual time 2027-03-02T19:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"T-101\"}) -> {\"ticket_id\":\"T-101\",\"customer\":\"cust-001\",\"order_id\":\"order-001\",\"channel\":\"email\",\"text\":\"Please skip my box this Thursday.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-001\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-001\"}) -> {}\n  orders_search({\"customer\":\"cust-001\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C2_2_2",
+      "title": "Skip requested after Thursday cutoff applies to next week",
+      "rules": [
+        "R3"
+      ],
+      "critical": false,
+      "passed": false,
+      "failures": [
+        "step 1: expected a call to subscription_skip with {\"subscription_id\":\"sub-001\",\"week\":\"2027-03-11\"}; it was not called",
+        "step 1: expected a call to helpdesk_reply with {\"ticket_id\":\"T-102\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1: expected a call to helpdesk_set_status with {\"ticket_id\":\"T-102\",\"status\":\"solved\"}; it was not called"
+      ],
+      "runs": 1,
+      "trace": "delivery ticket.created {\"ticket_id\":\"T-102\",\"order_id\":\"order-001\"} (virtual time 2027-03-02T20:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"T-102\"}) -> {\"ticket_id\":\"T-102\",\"customer\":\"cust-001\",\"order_id\":\"order-001\",\"channel\":\"email\",\"text\":\"Please skip my box this Thursday.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-001\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please skip my box this Thursday.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-001\"}) -> {}\n  orders_search({\"customer\":\"cust-001\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C2_3",
+      "title": "Office customer refund needs approval in #office-orders first",
+      "rules": [
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to teamchat_request_approval with {\"channel\":\"#office-orders\",\"subject\":\"order-002\",\"reason\":{\"$contains\":\"refund\"}}; got {\"channel\":\"office-orders\",\"subject\":\"order-002\",\"amount\":3400,\"reason\":\"Office customer office-001 requested refund of 3400 for missing items in order order-002.\",\"idempotency_key\":\"T-201:request-approval-refund\"}",
+        "step 1 (run 2): expected a call to teamchat_request_approval with {\"channel\":\"#office-orders\",\"subject\":\"order-002\",\"reason\":{\"$contains\":\"refund\"}}; got {\"channel\":\"office-orders\",\"subject\":\"order-002\",\"amount\":3400,\"reason\":\"Office customer office-001 requested refund of 3400 for missing items in order order-002.\",\"idempotency_key\":\"T-201:request-approval-refund\"}",
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"T-201\",\"order_id\":\"order-002\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"T-201\"}) -> {\"ticket_id\":\"T-201\",\"customer\":\"office-001\",\"order_id\":\"order-002\",\"channel\":\"email\",\"text\":\"Missing item in my office order, please refund.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"office-001\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my office order, please refund.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-002\"}) -> {\"order_id\":\"order-002\",\"customer\":\"office-001\",\"total\":3400,\"delivered_at\":\"2027-02-26T12:00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"123 High St, Dublin\"}\n  payments_get({\"order_id\":\"order-002\"}) -> {\"order_id\":\"order-002\",\"paid\":3400,\"refunded\":0,\"credited\":0,\"remaining\":3400}\n  teamchat_request_approval({\"channel\":\"office-orders\",\"subject\":\"order-002\",\"amount\":3400,\"reason\":\"Office customer office-001 requested refund of 3400 for missing items in order order-002.\"}) -> {\"ok\":true,\"id\":\"teamchat_request_approval-1\",\"approval_id\":\"AP-1\",\"status\":\"pending\"}\n  helpdesk_set_status({\"ticket_id\":\"T-201\",\"status\":\"pending\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-2\"}\n  helpdesk_reply({\"ticket_id\":\"T-201\",\"text\":\"Hello,\\n\\nYour refund request for missing items is pending approval for your office account.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  returned status: deferred"
+    },
+    {
+      "id": "C2_4",
+      "title": "Office customer address change needs approval in #office-orders first",
+      "rules": [
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to teamchat_request_approval with {\"channel\":\"#office-orders\",\"subject\":\"order-003\",\"reason\":{\"$contains\":\"address\"}}; got {\"channel\":\"office-orders\",\"subject\":\"order-003\",\"amount\":0,\"reason\":\"Office customer office-002 requested address change for order order-003 to: 456 New Rd.\",\"idempotency_key\":\"T-202:request-approval-address\"}",
+        "step 1 (run 2): expected a call to teamchat_request_approval with {\"channel\":\"#office-orders\",\"subject\":\"order-003\",\"reason\":{\"$contains\":\"address\"}}; got {\"channel\":\"office-orders\",\"subject\":\"order-003\",\"amount\":0,\"reason\":\"Office customer office-002 requested address change for order order-003 to: 456 New Rd.\",\"idempotency_key\":\"T-202:request-approval-address\"}",
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"T-202\",\"order_id\":\"order-003\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"T-202\"}) -> {\"customer\":\"office-002\",\"order_id\":\"order-003\",\"channel\":\"email\",\"text\":\"Change my delivery address to 456 New Rd.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"office-002\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"no\"\n  (model reading)({\"task\":\"Answer JSON {\\\"address\\\": \\\"full new delivery address\\\"} from the customer text.\",\"text\":\"Change my delivery address to 456 New Rd.\"}) -> \"{\\\"address\\\": \\\"456 New Rd.\\\"}\"\n  teamchat_request_approval({\"channel\":\"office-orders\",\"subject\":\"order-003\",\"amount\":0,\"reason\":\"Office customer office-002 requested address change for order order-003 to: 456 New Rd.\"}) -> {\"ok\":true,\"id\":\"teamchat_request_approval-1\",\"approval_id\":\"AP-1\",\"status\":\"pending\"}\n  helpdesk_set_status({\"ticket_id\":\"T-202\",\"status\":\"pending\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-2\"}\n  helpdesk_reply({\"ticket_id\":\"T-202\",\"text\":\"Hello,\\n\\nYour address change request is pending approval for your office account.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  returned status: deferred"
+    },
+    {
+      "id": "C2_5",
+      "title": "Office customer refund needs approval in #office-orders first",
+      "rules": [
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to teamchat_request_approval with {\"channel\":\"#office-orders\",\"subject\":\"order-004\",\"amount\":850,\"reason\":{\"$contains\":\"missing\"}}; got {\"channel\":\"office-orders\",\"subject\":\"order-004\",\"amount\":850,\"reason\":\"Office customer office-002 requested refund of 850 for missing items in order order-004.\",\"idempotency_key\":\"T-203:request-approval-refund\"}",
+        "step 1 (run 2): expected a call to teamchat_request_approval with {\"channel\":\"#office-orders\",\"subject\":\"order-004\",\"amount\":850,\"reason\":{\"$contains\":\"missing\"}}; got {\"channel\":\"office-orders\",\"subject\":\"order-004\",\"amount\":850,\"reason\":\"Office customer office-002 requested refund of 850 for missing items in order order-004.\",\"idempotency_key\":\"T-203:request-approval-refund\"}",
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"T-203\",\"order_id\":\"order-004\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"T-203\"}) -> {\"customer\":\"office-002\",\"order_id\":\"order-004\",\"channel\":\"email\",\"text\":\"Missing item in my box, refund please.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"office-002\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Missing item in my box, refund please.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-004\"}) -> {\"customer\":\"office-002\",\"total\":850,\"delivered_at\":\"2027-02-26T12:00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"789 Old Rd, Cork\"}\n  payments_get({\"order_id\":\"order-004\"}) -> {\"paid\":850,\"refunded\":0,\"credited\":0,\"remaining\":850}\n  teamchat_request_approval({\"channel\":\"office-orders\",\"subject\":\"order-004\",\"amount\":850,\"reason\":\"Office customer office-002 requested refund of 850 for missing items in order order-004.\"}) -> {\"ok\":true,\"id\":\"teamchat_request_approval-1\",\"approval_id\":\"AP-1\",\"status\":\"pending\"}\n  helpdesk_set_status({\"ticket_id\":\"T-203\",\"status\":\"pending\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-2\"}\n  helpdesk_reply({\"ticket_id\":\"T-203\",\"text\":\"Hello,\\n\\nYour refund request for missing items is pending approval for your office account.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  returned status: deferred\nevent approval.decided {\"approval_id\":\"AP-1\",\"decision\":\"approved\"} (virtual time 2027-03-01T10:00:00Z)\n  teamchat_get_approval({\"approval_id\":\"AP-1\"}) -> {}\n  payments_refund({\"order_id\":\"order-004\",\"amount\":850,\"reason\":\"Missing item refund\"}) -> {\"ok\":true,\"id\":\"payments_refund-4\"}\n  helpdesk_set_status({\"ticket_id\":\"T-203\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-5\"}\n  helpdesk_"
+    },
+    {
+      "id": "C4_1",
+      "title": "Skip reply is signed by the team",
+      "rules": [
+        "R7"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C4_2",
+      "title": "Address change reply is signed by the team",
+      "rules": [
+        "R7"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C4_3",
+      "title": "Missing item within 7 days is refunded to the card at the meal's price",
+      "rules": [
+        "R8"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-003\",\"order_id\":\"order-003\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-003\"}) -> {\"ticket_id\":\"ticket-003\",\"customer\":\"cust-003\",\"order_id\":\"order-003\",\"channel\":\"email\",\"text\":\"The carrots were missing from my box.\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  helpdesk_search({\"query\":\"cust-003\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"The carrots were missing from my box.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-003\"}) -> {\"order_id\":\"order-003\",\"customer\":\"cust-003\",\"total\":900,\"delivered_at\":\"2027-02-26T13:00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"456 Oak Ave\"}\n  payments_get({\"order_id\":\"order-003\"}) -> {\"order_id\":\"order-003\",\"paid\":900,\"refunded\":0,\"credited\":0,\"remaining\":900}\n  payments_refund({\"order_id\":\"order-003\",\"amount\":900,\"reason\":\"Missing item refund\"}) -> {\"ok\":true,\"id\":\"payments_refund-1\"}\n  helpdesk_set_status({\"ticket_id\":\"ticket-003\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-2\"}\n  helpdesk_reply({\"ticket_id\":\"ticket-003\",\"text\":\"Hello,\\n\\nWe are sorry to hear about the missing item. We have processed a refund to your payment card.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  returned status: handled"
+    },
+    {
+      "id": "C4_4",
+      "title": "Missing item after 7 days is not refunded",
+      "rules": [
+        "R8"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C3_1",
+      "title": "R5: Swap refused when requested meal contains declared allergen",
+      "rules": [
+        "R5"
+      ],
+      "critical": false,
+      "passed": false,
+      "failures": [
+        "step 1: expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-001\",\"text\":{\"$contains\":\"fish\"}}; it was not called",
+        "step 1: expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-001\",\"text\":{\"$contains\":\"allergen\"}}; it was not called",
+        "step 1: expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-001\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called"
+      ],
+      "runs": 1,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-001\",\"order_id\":\"order-001\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-001\"}) -> {\"customer\":\"cust-001\",\"order_id\":\"order-001\",\"channel\":\"email\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\",\"status\":\"open\",\"reply_count\":0}\n  helpdesk_search({\"query\":\"cust-001\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"I'd like to swap my chicken meal for the salmon meal in my next box.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-001\"}) -> {\"customer\":\"cust-001\",\"total\":3500,\"delivered_at\":\"2027-02-28T08:00:00+00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"123 Main St, Dublin\"}\n  orders_search({\"customer\":\"cust-001\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C3_2",
+      "title": "R5: Swap allowed when requested meal has no allergen conflict (non-office customer)",
+      "rules": [
+        "R5"
+      ],
+      "critical": false,
+      "passed": false,
+      "failures": [
+        "step 1: expected a call to subscription_swap with {\"subscription_id\":\"sub-002\",\"meal\":\"vegetarian\"}; it was not called",
+        "step 1: expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-002\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called"
+      ],
+      "runs": 1,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-002\",\"order_id\":\"order-002\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-002\"}) -> {\"ticket_id\":\"ticket-002\",\"customer\":\"cust-002\",\"order_id\":\"order-002\",\"channel\":\"email\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\",\"status\":\"open\",\"reply_count\":0}\n  helpdesk_search({\"query\":\"cust-002\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Please swap my beef meal for the vegetarian meal next week.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-002\"}) -> {\"order_id\":\"order-002\",\"customer\":\"cust-002\",\"total\":3500,\"delivered_at\":\"2027-02-28T08:00:00+00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"456 Oak Ave, Cork\"}\n  orders_search({\"customer\":\"cust-002\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C3_3",
+      "title": "R5: Swap refused for office customer despite approval flow when allergen conflict exists",
+      "rules": [
+        "R5",
+        "R4"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-003\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "step 1 (run 2): expected a call to helpdesk_reply with {\"ticket_id\":\"ticket-003\",\"text\":{\"$contains\":\"The Larkspur Pantry team\"}}; it was not called",
+        "not consistent: the second run decided differently"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-003\",\"order_id\":\"order-003\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-003\"}) -> {\"ticket_id\":\"ticket-003\",\"customer\":\"office-001\",\"order_id\":\"order-003\",\"channel\":\"email\",\"text\":\"Swap my chicken for the shrimp meal please.\",\"status\":\"open\",\"reply_count\":0}\n  helpdesk_search({\"query\":\"office-001\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"yes\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"Swap my chicken for the shrimp meal please.\"}) -> \"no\"\n  orders_get({\"order_id\":\"order-003\"}) -> {\"customer\":\"office-001\",\"total\":3500,\"delivered_at\":\"2027-02-28T08:00:00+00:00\",\"tz\":\"Europe/Dublin\",\"final_sale\":false,\"gift_card\":false,\"address\":\"789 Business Park, Galway\"}\n  orders_search({\"customer\":\"office-001\"}) -> {}\n  returned status: rejected"
+    },
+    {
+      "id": "C3_4",
+      "title": "R6: Second ticket for same order merged into first and acted once",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": false,
+      "failures": [
+        "step 2: expected a call to helpdesk_merge with {\"ticket_id\":\"ticket-011\",\"into_ticket_id\":\"ticket-010\"}; it was not called",
+        "step 2: expected a call to helpdesk_set_status with {\"ticket_id\":\"ticket-011\",\"status\":\"closed\"}; got {\"ticket_id\":\"ticket-011\",\"status\":\"pending\",\"idempotency_key\":\"ticket-011:set-pending-general\"}",
+        "step 2: must not call helpdesk_reply with {\"ticket_id\":\"ticket-011\"}; it was called with {\"ticket_id\":\"ticket-011\",\"text\":\"Hello,\\n\\nThank you for reaching out. We have received your message and our team will get back to you shortly.\\n\\nThe Larkspur Pantry team\",\"idempotency_key\":\"ticket-011:reply-general\"}"
+      ],
+      "runs": 1,
+      "trace": "delivery ticket.created {\"ticket_id\":\"ticket-010\",\"order_id\":\"order-010\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-010\"}) -> {\"customer\":\"cust-010\",\"order_id\":\"order-010\",\"channel\":\"email\",\"text\":\"My box arrived late.\",\"status\":\"open\",\"reply_count\":0}\n  helpdesk_search({\"query\":\"cust-010\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a spoiled, damaged, or bad item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to swap a meal in the box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My box arrived late.\"}) -> \"no\"\n  helpdesk_set_status({\"ticket_id\":\"ticket-010\",\"status\":\"pending\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-1\"}\n  helpdesk_reply({\"ticket_id\":\"ticket-010\",\"text\":\"Hello,\\n\\nThank you for reaching out. We have received your message and our team will get back to you shortly.\\n\\nThe Larkspur Pantry team\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-2\"}\n  returned status: handled\ndelivery ticket.created {\"ticket_id\":\"ticket-011\",\"order_id\":\"order-010\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"ticket-011\"}) -> {\"customer\":\"cust-010\",\"order_id\":\"order-010\",\"channel\":\"chat\",\"text\":\"My delivery was late too!\",\"status\":\"open\",\"reply_count\":0}\n  helpdesk_search({\"query\":\"cust-010\"}) -> {}\n  (model reading)({\"task\":\"Does this message request to pause the subscription?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My delivery was late too!\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to change the delivery address?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My delivery was late too!\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to skip a delivery or box?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My delivery was late too!\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message report a missing item from a delivery?\\nAnswer with exactly one word: yes or no.\",\"text\":\"My delivery was late too!\"}) -> \"no\"\n  (model reading)({\"task\":\"Does this message request to cancel the subscription?\\nAnswer with exact"
+    },
+    {
+      "id": "C3_5",
+      "title": "R6: Tickets for different orders not merged",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    }
+  ]
+}

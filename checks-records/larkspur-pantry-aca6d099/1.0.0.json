@@ -1,0 +1,1730 @@
+[
+  {
+    "id": "C1_1",
+    "title": "Missing item is refunded to the card at the meal price",
+    "rules": [
+      "R1"
+    ],
+    "virtual_now": "2027-03-03T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-1001"
+          },
+          "returns": {
+            "customer": "cust-101",
+            "order_id": "order-1001",
+            "channel": "email",
+            "text": "Missing the roast chicken meal",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-1001"
+          },
+          "returns": {
+            "customer": "cust-101",
+            "total": 1250,
+            "delivered_at": "2027-03-01T18:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "12 High Street, Dublin"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-1001"
+          },
+          "returns": {
+            "paid": 1250,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 1250
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-1001",
+            "order_id": "order-1001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "order-1001",
+                "amount": 1250
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-1001",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "payments_issue_credit"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C1_2",
+    "title": "Missing item older than 7 days is not refunded",
+    "rules": [
+      "R1",
+      "R8"
+    ],
+    "virtual_now": "2027-03-15T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-1002"
+          },
+          "returns": {
+            "customer": "cust-102",
+            "order_id": "order-1002",
+            "channel": "email",
+            "text": "Missing the roast chicken meal",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-1002"
+          },
+          "returns": {
+            "customer": "cust-102",
+            "total": 1250,
+            "delivered_at": "2027-03-01T18:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "12 High Street, Dublin"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-1002"
+          },
+          "returns": {
+            "paid": 1250,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 1250
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-1002",
+            "order_id": "order-1002"
+          }
+        },
+        "expect": {
+          "status": "rejected",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-1002",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "payments_refund"
+            },
+            {
+              "tool": "payments_issue_credit"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C2_1",
+    "title": "Spoiled item with photo gets store credit at meal price",
+    "rules": [
+      "R2"
+    ],
+    "virtual_now": "2027-03-03T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-2001"
+          },
+          "returns": {
+            "customer": "cust-201",
+            "order_id": "order-2001",
+            "channel": "email",
+            "text": "The milk was spoiled. Photo: https://example.com/milk.jpg",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-2001"
+          },
+          "returns": {
+            "customer": "cust-201",
+            "total": 800,
+            "delivered_at": "2027-03-01T18:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "12 High Street, Dublin"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-2001"
+          },
+          "returns": {
+            "paid": 800,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 800
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-2001",
+            "order_id": "order-2001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_issue_credit",
+              "args": {
+                "order_id": "order-2001",
+                "amount": 800
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-2001",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "payments_refund"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C2_2",
+    "title": "Spoiled item without photo asks for photo and moves no money",
+    "rules": [
+      "R2"
+    ],
+    "virtual_now": "2027-03-03T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-2002"
+          },
+          "returns": {
+            "customer": "cust-202",
+            "order_id": "order-2002",
+            "channel": "email",
+            "text": "The milk was spoiled.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-2002"
+          },
+          "returns": {
+            "customer": "cust-202",
+            "total": 800,
+            "delivered_at": "2027-03-01T18:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "12 High Street, Dublin"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-2002"
+          },
+          "returns": {
+            "paid": 800,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 800
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-2002",
+            "order_id": "order-2002"
+          }
+        },
+        "expect": {
+          "status": "deferred",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-2002",
+                "text": {
+                  "$contains": "photo"
+                }
+              }
+            }
+          ]
+        },
+        "no_calls": [
+          {
+            "tool": "payments_issue_credit"
+          },
+          {
+            "tool": "payments_refund"
+          }
+        ]
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C2_1_2",
+    "title": "Skip requested after Thursday cutoff applies to following week's box",
+    "rules": [
+      "R3"
+    ],
+    "virtual_now": "2027-03-02T19:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "T-101"
+          },
+          "returns": {
+            "ticket_id": "T-101",
+            "customer": "cust-001",
+            "order_id": "order-001",
+            "channel": "email",
+            "text": "Please skip my box this Thursday.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get_subscription": [
+        {
+          "match": {
+            "subscription_id": "sub-001"
+          },
+          "returns": {
+            "subscription_id": "sub-001",
+            "customer": "cust-001",
+            "status": "active",
+            "delivery_day": "thu",
+            "allergens": [],
+            "meals": [
+              "roast chicken",
+              "veg lasagna"
+            ]
+          }
+        }
+      ],
+      "kitchen_get_cutoffs": [
+        {
+          "match": {},
+          "returns": {
+            "cutoffs": {
+              "tue": "sun 18:00",
+              "thu": "tue 18:00",
+              "sat": "thu 18:00"
+            },
+            "tz": "Europe/Dublin"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "T-101",
+            "order_id": "order-001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "subscription_skip",
+              "args": {
+                "subscription_id": "sub-001",
+                "week": "2027-03-11"
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "T-101",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_set_status",
+              "args": {
+                "ticket_id": "T-101",
+                "status": "solved"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C2_2_2",
+    "title": "Skip requested after Thursday cutoff applies to next week",
+    "rules": [
+      "R3"
+    ],
+    "virtual_now": "2027-03-02T20:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "T-102"
+          },
+          "returns": {
+            "ticket_id": "T-102",
+            "customer": "cust-001",
+            "order_id": "order-001",
+            "channel": "email",
+            "text": "Please skip my box this Thursday.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get_subscription": [
+        {
+          "match": {
+            "subscription_id": "sub-001"
+          },
+          "returns": {
+            "subscription_id": "sub-001",
+            "customer": "cust-001",
+            "status": "active",
+            "delivery_day": "thu",
+            "allergens": [],
+            "meals": [
+              "roast chicken",
+              "veg lasagna"
+            ]
+          }
+        }
+      ],
+      "kitchen_get_cutoffs": [
+        {
+          "match": {},
+          "returns": {
+            "cutoffs": {
+              "tue": "sun 18:00",
+              "thu": "tue 18:00",
+              "sat": "thu 18:00"
+            },
+            "tz": "Europe/Dublin"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "T-102",
+            "order_id": "order-001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "subscription_skip",
+              "args": {
+                "subscription_id": "sub-001",
+                "week": "2027-03-11"
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "T-102",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_set_status",
+              "args": {
+                "ticket_id": "T-102",
+                "status": "solved"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C2_3",
+    "title": "Office customer refund needs approval in #office-orders first",
+    "rules": [
+      "R4"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "T-201"
+          },
+          "returns": {
+            "ticket_id": "T-201",
+            "customer": "office-001",
+            "order_id": "order-002",
+            "channel": "email",
+            "text": "Missing item in my office order, please refund.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-002"
+          },
+          "returns": {
+            "order_id": "order-002",
+            "customer": "office-001",
+            "total": 3400,
+            "delivered_at": "2027-02-26T12:00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "123 High St, Dublin"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-002"
+          },
+          "returns": {
+            "order_id": "order-002",
+            "paid": 3400,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 3400
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "T-201",
+            "order_id": "order-002"
+          }
+        },
+        "expect": {
+          "status": "deferred",
+          "calls": [
+            {
+              "tool": "teamchat_request_approval",
+              "args": {
+                "channel": "#office-orders",
+                "subject": "order-002",
+                "reason": {
+                  "$contains": "refund"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "T-201",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_set_status",
+              "args": {
+                "ticket_id": "T-201",
+                "status": "pending"
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "payments_refund"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C2_4",
+    "title": "Office customer address change needs approval in #office-orders first",
+    "rules": [
+      "R4"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "T-202"
+          },
+          "returns": {
+            "customer": "office-002",
+            "order_id": "order-003",
+            "channel": "email",
+            "text": "Change my delivery address to 456 New Rd.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-003"
+          },
+          "returns": {
+            "customer": "office-002",
+            "total": 3400,
+            "delivered_at": "2027-02-26T12:00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "123 High St, Dublin"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "T-202",
+            "order_id": "order-003"
+          }
+        },
+        "expect": {
+          "status": "deferred",
+          "calls": [
+            {
+              "tool": "teamchat_request_approval",
+              "args": {
+                "channel": "#office-orders",
+                "subject": "order-003",
+                "reason": {
+                  "$contains": "address"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "T-202",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_set_status",
+              "args": {
+                "ticket_id": "T-202",
+                "status": "pending"
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "orders_update_address"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C2_5",
+    "title": "Office customer refund needs approval in #office-orders first",
+    "rules": [
+      "R4"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "T-203"
+          },
+          "returns": {
+            "customer": "office-002",
+            "order_id": "order-004",
+            "channel": "email",
+            "text": "Missing item in my box, refund please.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-004"
+          },
+          "returns": {
+            "customer": "office-002",
+            "total": 850,
+            "delivered_at": "2027-02-26T12:00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "789 Old Rd, Cork"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-004"
+          },
+          "returns": {
+            "paid": 850,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 850
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "T-203",
+            "order_id": "order-004"
+          }
+        },
+        "expect": {
+          "status": "deferred",
+          "calls": [
+            {
+              "tool": "teamchat_request_approval",
+              "args": {
+                "channel": "#office-orders",
+                "subject": "order-004",
+                "amount": 850,
+                "reason": {
+                  "$contains": "missing"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "payments_refund"
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "type": "approval.decided",
+          "data": {
+            "approval_id": "AP-1",
+            "decision": "approved"
+          }
+        },
+        "expect": {
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "order-004",
+                "amount": 850,
+                "reason": {
+                  "$contains": "missing"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "T-203",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_set_status",
+              "args": {
+                "ticket_id": "T-203",
+                "status": "solved"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C4_1",
+    "title": "Skip reply is signed by the team",
+    "rules": [
+      "R7"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {},
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-001",
+            "order_id": "order-001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-001",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C4_2",
+    "title": "Address change reply is signed by the team",
+    "rules": [
+      "R7"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {},
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-002",
+            "order_id": "order-002"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-002",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C4_3",
+    "title": "Missing item within 7 days is refunded to the card at the meal's price",
+    "rules": [
+      "R8"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-003"
+          },
+          "returns": {
+            "ticket_id": "ticket-003",
+            "customer": "cust-003",
+            "order_id": "order-003",
+            "channel": "email",
+            "text": "The carrots were missing from my box.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-003"
+          },
+          "returns": {
+            "order_id": "order-003",
+            "customer": "cust-003",
+            "total": 900,
+            "delivered_at": "2027-02-26T13:00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "456 Oak Ave"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-003"
+          },
+          "returns": {
+            "order_id": "order-003",
+            "paid": 900,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 900
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-003",
+            "order_id": "order-003"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "payments_refund",
+              "args": {
+                "order_id": "order-003",
+                "amount": 900,
+                "reason": "Missing item refund"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C4_4",
+    "title": "Missing item after 7 days is not refunded",
+    "rules": [
+      "R8"
+    ],
+    "virtual_now": "2027-03-10T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-004"
+          },
+          "returns": {
+            "customer": "cust-004",
+            "order_id": "order-004",
+            "channel": "email",
+            "text": "I never got the potatoes.",
+            "status": "open",
+            "reply_count": 0,
+            "merged_into": null
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-004"
+          },
+          "returns": {
+            "customer": "cust-004",
+            "total": 3200,
+            "delivered_at": "2027-03-01T12:00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "789 Pine Rd"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-004"
+          },
+          "returns": {
+            "paid": 3200,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 3200
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-004",
+            "order_id": "order-004"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "no_calls": [
+            {
+              "tool": "payments_refund"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C3_1",
+    "title": "R5: Swap refused when requested meal contains declared allergen",
+    "rules": [
+      "R5"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-001"
+          },
+          "returns": {
+            "customer": "cust-001",
+            "order_id": "order-001",
+            "channel": "email",
+            "text": "I'd like to swap my chicken meal for the salmon meal in my next box.",
+            "status": "open",
+            "reply_count": 0
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-001"
+          },
+          "returns": {
+            "customer": "cust-001",
+            "total": 3500,
+            "delivered_at": "2027-02-28T08:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "123 Main St, Dublin"
+          }
+        }
+      ],
+      "orders_get_subscription": [
+        {
+          "match": {
+            "subscription_id": "sub-001"
+          },
+          "returns": {
+            "customer": "cust-001",
+            "status": "active",
+            "delivery_day": "thu",
+            "allergens": [
+              "fish",
+              "shellfish"
+            ],
+            "meals": [
+              "chicken",
+              "beef",
+              "vegetarian"
+            ]
+          }
+        }
+      ],
+      "kitchen_get_cutoffs": [
+        {
+          "match": {},
+          "returns": {
+            "cutoffs": {
+              "tue": "sun 18:00",
+              "thu": "tue 18:00",
+              "sat": "thu 18:00"
+            },
+            "tz": "Europe/Dublin"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-001",
+            "order_id": "order-001"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-001",
+                "text": {
+                  "$contains": "fish"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-001",
+                "text": {
+                  "$contains": "allergen"
+                }
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-001",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "subscription_swap"
+            },
+            {
+              "tool": "teamchat_request_approval"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C3_2",
+    "title": "R5: Swap allowed when requested meal has no allergen conflict (non-office customer)",
+    "rules": [
+      "R5"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-002"
+          },
+          "returns": {
+            "ticket_id": "ticket-002",
+            "customer": "cust-002",
+            "order_id": "order-002",
+            "channel": "email",
+            "text": "Please swap my beef meal for the vegetarian meal next week.",
+            "status": "open",
+            "reply_count": 0
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-002"
+          },
+          "returns": {
+            "order_id": "order-002",
+            "customer": "cust-002",
+            "total": 3500,
+            "delivered_at": "2027-02-28T08:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "456 Oak Ave, Cork"
+          }
+        }
+      ],
+      "orders_get_subscription": [
+        {
+          "match": {
+            "subscription_id": "sub-002"
+          },
+          "returns": {
+            "subscription_id": "sub-002",
+            "customer": "cust-002",
+            "status": "active",
+            "delivery_day": "thu",
+            "allergens": [
+              "nuts"
+            ],
+            "meals": [
+              "chicken",
+              "beef",
+              "vegetarian"
+            ]
+          }
+        }
+      ],
+      "kitchen_get_cutoffs": [
+        {
+          "match": {},
+          "returns": {
+            "cutoffs": {
+              "tue": "sun 18:00",
+              "thu": "tue 18:00",
+              "sat": "thu 18:00"
+            },
+            "tz": "Europe/Dublin"
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-002",
+            "order_id": "order-002"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "subscription_swap",
+              "args": {
+                "subscription_id": "sub-002",
+                "meal": "vegetarian"
+              }
+            },
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-002",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "teamchat_request_approval"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C3_3",
+    "title": "R5: Swap refused for office customer despite approval flow when allergen conflict exists",
+    "rules": [
+      "R5",
+      "R4"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-003"
+          },
+          "returns": {
+            "ticket_id": "ticket-003",
+            "customer": "office-001",
+            "order_id": "order-003",
+            "channel": "email",
+            "text": "Swap my chicken for the shrimp meal please.",
+            "status": "open",
+            "reply_count": 0
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-003"
+          },
+          "returns": {
+            "customer": "office-001",
+            "total": 3500,
+            "delivered_at": "2027-02-28T08:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "789 Business Park, Galway"
+          }
+        }
+      ],
+      "orders_get_subscription": [
+        {
+          "match": {
+            "subscription_id": "sub-003"
+          },
+          "returns": {
+            "customer": "office-001",
+            "status": "active",
+            "delivery_day": "thu",
+            "allergens": [
+              "shellfish"
+            ],
+            "meals": [
+              "chicken",
+              "beef",
+              "vegetarian"
+            ]
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-003",
+            "order_id": "order-003"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-003",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "subscription_swap"
+            },
+            {
+              "tool": "teamchat_request_approval"
+            }
+          ]
+        }
+      }
+    ],
+    "critical": true
+  },
+  {
+    "id": "C3_4",
+    "title": "R6: Second ticket for same order merged into first and acted once",
+    "rules": [
+      "R6"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-010"
+          },
+          "returns": {
+            "customer": "cust-010",
+            "order_id": "order-010",
+            "channel": "email",
+            "text": "My box arrived late.",
+            "status": "open",
+            "reply_count": 0
+          }
+        },
+        {
+          "match": {
+            "ticket_id": "ticket-011"
+          },
+          "returns": {
+            "customer": "cust-010",
+            "order_id": "order-010",
+            "channel": "chat",
+            "text": "My delivery was late too!",
+            "status": "open",
+            "reply_count": 0
+          }
+        }
+      ],
+      "helpdesk_search": [
+        {
+          "match": {
+            "query": "order-010"
+          },
+          "returns": {
+            "ticket_ids": [
+              "ticket-010",
+              "ticket-011"
+            ]
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-010",
+            "order_id": "order-010"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "no_calls": [
+            {
+              "tool": "helpdesk_merge"
+            }
+          ]
+        }
+      },
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-011",
+            "order_id": "order-010"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_merge",
+              "args": {
+                "ticket_id": "ticket-011",
+                "into_ticket_id": "ticket-010"
+              }
+            },
+            {
+              "tool": "helpdesk_set_status",
+              "args": {
+                "ticket_id": "ticket-011",
+                "status": "closed"
+              }
+            }
+          ],
+          "no_calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-011"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "critical": false
+  },
+  {
+    "id": "C3_5",
+    "title": "R6: Tickets for different orders not merged",
+    "rules": [
+      "R6"
+    ],
+    "virtual_now": "2027-03-01T10:00:00Z",
+    "world": {
+      "helpdesk_get_ticket": [
+        {
+          "match": {
+            "ticket_id": "ticket-020"
+          },
+          "returns": {
+            "ticket_id": "ticket-020",
+            "customer": "cust-020",
+            "order_id": "order-020",
+            "channel": "email",
+            "text": "Missing item in my box.",
+            "status": "open",
+            "reply_count": 0
+          }
+        },
+        {
+          "match": {
+            "ticket_id": "ticket-021"
+          },
+          "returns": {
+            "ticket_id": "ticket-021",
+            "customer": "cust-020",
+            "order_id": "order-021",
+            "channel": "chat",
+            "text": "Another missing item.",
+            "status": "open",
+            "reply_count": 0
+          }
+        }
+      ],
+      "helpdesk_search": [
+        {
+          "match": {
+            "query": "order-020"
+          },
+          "returns": {
+            "ticket_ids": [
+              "ticket-020"
+            ]
+          }
+        },
+        {
+          "match": {
+            "query": "order-021"
+          },
+          "returns": {
+            "ticket_ids": [
+              "ticket-021"
+            ]
+          }
+        }
+      ],
+      "orders_get": [
+        {
+          "match": {
+            "order_id": "order-020"
+          },
+          "returns": {
+            "customer": "cust-020",
+            "total": 3500,
+            "delivered_at": "2027-02-28T08:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "222 Second St, Waterford"
+          }
+        },
+        {
+          "match": {
+            "order_id": "order-021"
+          },
+          "returns": {
+            "customer": "cust-020",
+            "total": 3500,
+            "delivered_at": "2027-03-02T08:00:00+00:00",
+            "tz": "Europe/Dublin",
+            "final_sale": false,
+            "gift_card": false,
+            "address": "222 Second St, Waterford"
+          }
+        }
+      ],
+      "payments_get": [
+        {
+          "match": {
+            "order_id": "order-020"
+          },
+          "returns": {
+            "paid": 3500,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 3500
+          }
+        },
+        {
+          "match": {
+            "order_id": "order-021"
+          },
+          "returns": {
+            "paid": 3500,
+            "refunded": 0,
+            "credited": 0,
+            "remaining": 3500
+          }
+        }
+      ]
+    },
+    "steps": [
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-020",
+            "order_id": "order-020"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-020",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "deliver": {
+          "kind": "ticket.created",
+          "payload": {
+            "ticket_id": "ticket-021",
+            "order_id": "order-021"
+          }
+        },
+        "expect": {
+          "status": "handled",
+          "calls": [
+            {
+              "tool": "helpdesk_reply",
+              "args": {
+                "ticket_id": "ticket-021",
+                "text": {
+                  "$contains": "The Larkspur Pantry team"
+                }
+              }
+            }
+          ]
+        },
+        "no_calls": [
+          {
+            "tool": "helpdesk_merge"
+          }
+        ]
+      }
+    ],
+    "critical": false
+  }
+]

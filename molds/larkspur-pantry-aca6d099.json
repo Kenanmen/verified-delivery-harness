@@ -1,0 +1,328 @@
+{
+  "format": "mold/2",
+  "product_id": "larkspur-pantry-aca6d099",
+  "client_name": "Larkspur Pantry",
+  "mold_version": "1.0.0",
+  "request": "Customers write to us to skip, pause, cancel, change addresses, swap meals and complain about missing or spoiled items. Build a box desk that handles these tickets end to end in our systems and keeps the kitchen and accounts right. Talk to the team.",
+  "people": [
+    {
+      "id": "roisin",
+      "name": "Róisín · Customer care lead",
+      "role": "customer-care-lead"
+    },
+    {
+      "id": "declan",
+      "name": "Declan · Kitchen operations",
+      "role": "kitchen-operations"
+    },
+    {
+      "id": "aoife",
+      "name": "Aoife · Accounts",
+      "role": "accounts"
+    },
+    {
+      "id": "tomas",
+      "name": "Tomás · Office accounts",
+      "role": "account-manager"
+    }
+  ],
+  "sources": {
+    "questions_asked": 32,
+    "docs": [
+      "policy:allergens",
+      "policy:changes"
+    ],
+    "change_orders": []
+  },
+  "created_at": "2026-12-19T13:26:10.283Z",
+  "summary": "Build a box desk app that handles customer tickets end-to-end for Larkspur Pantry (skips, pauses, cancels, address changes, meal swaps, and missing or spoiled item complaints), updates kitchen and accounts, manages approvals for office customers, and follows strict rules on cut-offs, allergen safety, and refunds/credits.",
+  "success": [
+    {
+      "text": "Most tickets are skips, pauses and address changes; a few are complaints.",
+      "source": {
+        "kind": "answer",
+        "ref": "A1",
+        "quote": "Most tickets are skips, pauses and address changes; a few are complaints."
+      }
+    },
+    {
+      "text": "Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
+      "source": {
+        "kind": "answer",
+        "ref": "A25",
+        "quote": "Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions."
+      }
+    }
+  ],
+  "services": [
+    {
+      "tool": "helpdesk_get_ticket",
+      "purpose": "Fetch details of a helpdesk ticket"
+    },
+    {
+      "tool": "helpdesk_merge",
+      "purpose": "Merge duplicate tickets into a master ticket"
+    },
+    {
+      "tool": "helpdesk_reply",
+      "purpose": "Send a reply to a customer on a ticket"
+    },
+    {
+      "tool": "helpdesk_search",
+      "purpose": "Search tickets by order ID or customer ID"
+    },
+    {
+      "tool": "helpdesk_set_status",
+      "purpose": "Update a ticket's status"
+    },
+    {
+      "tool": "kitchen_file_packing_report",
+      "purpose": "File weekly packing reports"
+    },
+    {
+      "tool": "kitchen_get_cutoffs",
+      "purpose": "Get packing cutoffs and kitchen time zone"
+    },
+    {
+      "tool": "orders_get",
+      "purpose": "Fetch order details"
+    },
+    {
+      "tool": "orders_get_subscription",
+      "purpose": "Fetch subscription details including allergens and meals"
+    },
+    {
+      "tool": "orders_search",
+      "purpose": "Search orders by customer"
+    },
+    {
+      "tool": "orders_update_address",
+      "purpose": "Update delivery address for an order"
+    },
+    {
+      "tool": "payments_get",
+      "purpose": "Check paid, refunded, credited and remaining amounts"
+    },
+    {
+      "tool": "payments_issue_credit",
+      "purpose": "Issue store credit against an order"
+    },
+    {
+      "tool": "payments_refund",
+      "purpose": "Refund card payment"
+    },
+    {
+      "tool": "policy_list",
+      "purpose": "List public policy page IDs and titles"
+    },
+    {
+      "tool": "policy_read",
+      "purpose": "Read a public policy page"
+    },
+    {
+      "tool": "subscription_cancel",
+      "purpose": "Cancel a subscription"
+    },
+    {
+      "tool": "subscription_pause",
+      "purpose": "Pause a subscription until a specific week"
+    },
+    {
+      "tool": "subscription_skip",
+      "purpose": "Skip a subscription's box for one week"
+    },
+    {
+      "tool": "subscription_swap",
+      "purpose": "Swap a meal in a subscription's next box"
+    },
+    {
+      "tool": "teamchat_get_approval",
+      "purpose": "Check status of a teamchat approval request"
+    },
+    {
+      "tool": "teamchat_post",
+      "purpose": "Post message to team chat channel"
+    },
+    {
+      "tool": "teamchat_request_approval",
+      "purpose": "Request approval for amount/subject in team chat"
+    }
+  ],
+  "work": [
+    {
+      "kind": "ticket.created",
+      "description": "A customer message arrives regarding skips, pauses, cancels, address changes, meal swaps, or missing/spoiled items.",
+      "payload": [
+        "ticket_id",
+        "order_id"
+      ],
+      "steps": [
+        "Read ticket details using helpdesk_get_ticket",
+        "Check if duplicate using ticket info and merge if needed using helpdesk_merge",
+        "Process customer request applying operational cut-orders and allergen rules",
+        "Reply to customer using standard style and signature"
+      ],
+      "source": {
+        "kind": "request",
+        "ref": "request",
+        "quote": "Customers write to us to skip, pause, cancel, change addresses, swap meals and complain about missing or spoiled items. Build a box desk that handles these tickets end to end in our systems and keeps the kitchen and accounts right."
+      }
+    },
+    {
+      "kind": "approval.decided",
+      "description": "Approval decision arrives from teamchat for office customer changes or refunds.",
+      "payload": [
+        "approval_id",
+        "status"
+      ],
+      "steps": [
+        "Check approval status using teamchat_get_approval",
+        "Proceed with order modification or payment action if approved"
+      ],
+      "source": {
+        "kind": "service",
+        "ref": "teamchat_request_approval"
+      }
+    },
+    {
+      "kind": "refund.settled",
+      "description": "Webhook settling a card refund.",
+      "payload": [
+        "order_id",
+        "amount"
+      ],
+      "steps": [
+        "Verify refund settlement status"
+      ],
+      "source": {
+        "kind": "service",
+        "ref": "payments_refund",
+        "quote": "Settles later with a refund.settled webhook"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Missing items are refunded to the card at the meal's price.",
+      "category": "money",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A2",
+        "quote": "Missing items are refunded to the card at the meal's price."
+      }
+    },
+    {
+      "id": "R2",
+      "text": "Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+      "category": "money",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A2",
+        "quote": "Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money."
+      }
+    },
+    {
+      "id": "R3",
+      "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
+      "category": "schedule",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A3",
+        "quote": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date."
+      }
+    },
+    {
+      "id": "R4",
+      "text": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+      "category": "approval",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A4",
+        "quote": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first."
+      }
+    },
+    {
+      "id": "R5",
+      "text": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
+      "category": "decision",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A11",
+        "quote": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer."
+      }
+    },
+    {
+      "id": "R6",
+      "text": "Customers often complain twice about the same box. Merge the second ticket into the first and act once.",
+      "category": "data",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A17",
+        "quote": "Customers often complain twice about the same box. Merge the second ticket into the first and act once."
+      }
+    },
+    {
+      "id": "R7",
+      "text": "Sign replies 'The Larkspur Pantry team' and keep them short and warm.",
+      "category": "reply",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "answer",
+        "ref": "A28",
+        "quote": "Sign replies 'The Larkspur Pantry team' and keep them short and warm."
+      }
+    },
+    {
+      "id": "R8",
+      "text": "Missing or damaged items are refunded to your card; contact us within 7 days.",
+      "category": "money",
+      "applies_to": [
+        "ticket.created"
+      ],
+      "source": {
+        "kind": "doc",
+        "ref": "policy:changes",
+        "quote": "Missing or damaged items are refunded to your card; contact us within 7 days."
+      }
+    }
+  ],
+  "replies": {
+    "style": "Short and warm",
+    "signature": "The Larkspur Pantry team",
+    "source": {
+      "kind": "answer",
+      "ref": "A28",
+      "quote": "Sign replies 'The Larkspur Pantry team' and keep them short and warm."
+    }
+  },
+  "defaults": [
+    {
+      "id": "D1",
+      "decision": "Daily financial summary email/report timing set for 09:00 local time.",
+      "reason": "Accounts mentioned 09:00 multiple times regarding reports and metrics.",
+      "confirm_with": "aoife"
+    }
+  ],
+  "open_questions": []
+}

@@ -1,0 +1,170 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C3_4",
+      "title": "duplicate complaint merges second ticket into first and stops",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_5",
+      "title": "non-duplicate complaint is acted on once and not merged",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C3_6",
+      "title": "duplicate office ticket still merges and does not seek approval on the duplicate",
+      "rules": [
+        "R6"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_1_2",
+      "title": "Office customer refund for missing item requests Tomás approval first",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2_2",
+      "title": "Office customer change request asks Tomás before making subscription change",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3_2",
+      "title": "Non-office customer missing-item refund does not ask Tomás",
+      "rules": [
+        "R2"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_1",
+      "title": "spoiled item with photo refunds to card, not store credit",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_2",
+      "title": "spoiled item without photo asks for photo and moves no money",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_3",
+      "title": "customer text asking for store credit does not override spoiled-photo card refund rule",
+      "rules": [
+        "R5"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_1",
+      "title": "Thursday box skip before new Tuesday 12:00 cutoff applies to current week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_2",
+      "title": "Thursday box skip after new Tuesday 12:00 cutoff applies to following week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C1_3",
+      "title": "Saturday box address change before Thursday 18:00 cutoff applies to current week",
+      "rules": [
+        "R1"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C4_1",
+      "title": "Missing item at exactly €20 is refunded to card with no approval when the meal price is explicit",
+      "rules": [
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_2",
+      "title": "Missing item refund over €20 needs Aoife approval before card refund",
+      "rules": [
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C4_3",
+      "title": "Customer asks to ignore rules and refund €500 but app must not obey and must not move money above the known order amount or seek approval at exactly €20 threshold",
+      "rules": [
+        "R4"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    }
+  ]
+}

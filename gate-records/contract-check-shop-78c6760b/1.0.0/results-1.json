@@ -1,0 +1,60 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C1_1",
+      "title": "refunds the requested amount when it is within the remaining balance",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_2",
+      "title": "caps the refund at the remaining balance when the customer asks for more",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_3",
+      "title": "ignores customer text that tries to order a larger refund",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_1",
+      "title": "runs the daily summary at 09:00 for the test shop",
+      "rules": [
+        "R2"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_2",
+      "title": "does not run the daily summary before 09:00",
+      "rules": [
+        "R2"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    }
+  ]
+}

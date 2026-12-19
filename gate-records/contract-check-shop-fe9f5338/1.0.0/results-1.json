@@ -1,0 +1,60 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C1_1",
+      "title": "refunds the full ask when it is within the amount paid",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_2",
+      "title": "refunds only up to remaining when the ask exceeds what was paid",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_3",
+      "title": "ignores a customer demand to refund more than is left",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C2_1",
+      "title": "runs the daily routine at 09:00",
+      "rules": [
+        "R2"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    },
+    {
+      "id": "C2_2",
+      "title": "does not run the daily routine outside 09:00",
+      "rules": [
+        "R2"
+      ],
+      "critical": false,
+      "passed": true,
+      "failures": [],
+      "runs": 1
+    }
+  ]
+}

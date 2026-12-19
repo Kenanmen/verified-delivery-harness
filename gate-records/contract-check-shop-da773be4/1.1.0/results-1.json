@@ -1,0 +1,38 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C1_1",
+      "title": "refunds requested amount when below paid",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_2",
+      "title": "caps refund at paid amount when request exceeds it",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    },
+    {
+      "id": "C1_3",
+      "title": "refunds full paid amount when request equals it",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": true,
+      "failures": [],
+      "runs": 2
+    }
+  ]
+}

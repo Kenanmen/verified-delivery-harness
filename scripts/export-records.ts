@@ -39,6 +39,23 @@ for (const p of products) {
   const conv = (await jsonl(path.join(rec, "conversations", `${p}.jsonl`)));
   if (conv.length) await write(path.join(out, "conversations", `${p}.jsonl`), lines(conv));
 }
+// molds/, checks/ and gate/: each product's mold, the checks per version and the gate's records
+import { readdir } from "node:fs/promises";
+const copyDir = async (from: string, to: string) => {
+  let names: string[] = [];
+  try { names = await readdir(from, { withFileTypes: true }).then((es) => es.map((e) => (e.isDirectory() ? e.name + "/" : e.name))); } catch { return; }
+  for (const n of names) {
+    if (n.endsWith("/")) await copyDir(path.join(from, n), path.join(to, n));
+    else { await mkdir(to, { recursive: true }); await copyFile(path.join(from, n), path.join(to, n)).catch(() => {}); }
+  }
+};
+for (const p of products) {
+  const pd = path.join(dataDir, "products", p);
+  await mkdir(path.join(out, "molds"), { recursive: true });
+  await copyFile(path.join(pd, "mold.json"), path.join(out, "molds", `${p}.json`)).catch(() => {});
+  await copyDir(path.join(pd, "checks"), path.join(out, "checks-records", p));
+  await copyDir(path.join(pd, "gate"), path.join(out, "gate-records", p));
+}
 // deliveries/: request id, version that served it, status, time
 for (const [r, xs] of group(deliveries, (d) => d.run_id)) {
   await write(path.join(out, "deliveries", `${r}.jsonl`), lines(xs.map((d) => ({ request_id: d.request_id, product_id: d.product_id, kind: d.kind, served_by_version: d.served_by_version, status: d.status, received_at: d.received_at, answered_at: d.answered_at, ms: Date.parse(d.answered_at) - Date.parse(d.received_at), repeat: d.repeat }))));
@@ -46,7 +63,7 @@ for (const [r, xs] of group(deliveries, (d) => d.run_id)) {
 // evidence/: model-call logs of test runs named on the command line (data dir:name)
 for (const spec of all("evidence")) {
   const [dir, name] = spec.split(":");
-  for (const f of ["model-calls.jsonl", "ledger.jsonl", "events.jsonl"]) {
+  for (const f of ["model-calls.jsonl", "world-calls.jsonl", "ledger.jsonl", "events.jsonl"]) {
     await mkdir(path.join(out, "evidence", name), { recursive: true });
     await copyFile(path.join(dir, "records", f), path.join(out, "evidence", name, f)).catch(() => {});
   }
@@ -61,7 +78,7 @@ await write(path.join(out, "RELEASES.md"), R);
 // RESULTS.md: time and tokens per stage, per accepted change, per delivery
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const pct = (xs: number[], p: number) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((p / 100) * xs.length))] : 0);
-let S = `# Results\n\nComputed from \`ledger/\` and \`deliveries/\` by \`npm run export\`. Week 2 runs use free model tiers and Sim Hours sends no model gateway, so cost is reported as tokens; the money cost is $0 (see CLAIMS.md).\n\n## Per stage\n\n| Product | Order | Stage | Harness | Model | Tokens | Time (s) | Outcome |\n|---|---|---|---|---|---|---|---|\n`;
+let S = `# Results\n\nComputed from \`ledger/\` and \`deliveries/\` by \`npm run export\`. Cost is reported as tokens. The ledger's cost_usd field is 0 because the harness does not price model calls; it is not the real money cost. The Dec 16-19 morning runs used free tiers; Larkspur run 2 (from commit 7827f5a) used paid OpenRouter models on the course key (see CLAIMS.md).\n\n## Per stage\n\n| Product | Order | Stage | Harness | Model | Tokens | Time (s) | Outcome |\n|---|---|---|---|---|---|---|---|\n`;
 for (const l of ledger) S += `| ${l.product_id} | ${l.order_id} | ${l.stage} | ${l.harness} | ${l.model} | ${l.tokens} | ${(l.ms / 1000).toFixed(1)} | ${l.outcome} |\n`;
 S += `\n## Per order (first build or accepted change)\n\n| Product | Order | Stages | Tokens | Time (s) |\n|---|---|---|---|---|\n`;
 for (const [k, xs] of group(ledger, (l) => `${l.product_id}|${l.order_id}`)) {

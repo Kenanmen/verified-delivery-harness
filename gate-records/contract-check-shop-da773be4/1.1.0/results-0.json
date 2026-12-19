@@ -1,0 +1,50 @@
+{
+  "compile_error": null,
+  "results": [
+    {
+      "id": "C1_1",
+      "title": "refunds requested amount when below paid",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to teamchat_post with {\"channel\":\"#approvals\",\"text\":{\"$contains\":\"refund\"}}; got {\"channel\":\"approvals\",\"text\":\"Refund of 9999 issued for order ORD-001 per ticket TICK-001 following rule R1.\",\"idempotency_key\":\"teamchat_post:TICK-001:post-approval\"}",
+        "step 1 (run 2): expected a call to teamchat_post with {\"channel\":\"#approvals\",\"text\":{\"$contains\":\"refund\"}}; got {\"channel\":\"approvals\",\"text\":\"Refund of 9999 issued for order ORD-001 per ticket TICK-001 following rule R1.\",\"idempotency_key\":\"teamchat_post:TICK-001:post-approval\"}"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"TICK-001\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"TICK-001\"}) -> {\"ticket_id\":\"TICK-001\",\"customer\":\"Cust A\",\"order_id\":\"ORD-001\",\"channel\":\"email\",\"text\":\"Please refund 99.99\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  payments_get({\"order_id\":\"ORD-001\"}) -> {\"order_id\":\"ORD-001\",\"paid\":10000,\"refunded\":0,\"credited\":0,\"remaining\":10000}\n  (model reading)({\"task\":\"Read the customer support message and extract the requested refund amount in minor units (cents/pence), or 0 if none is requested. Answer in JSON format: {\\\"amount\\\": number}.\",\"text\":\"Please refund 99.99\"}) -> \"{\\\"amount\\\":9999}\"\n  payments_refund({\"order_id\":\"ORD-001\",\"amount\":9999,\"reason\":\"Refund requested via ticket TICK-001 following rule R1.\"}) -> {\"ok\":true,\"id\":\"payments_refund-1\"}\n  teamchat_post({\"channel\":\"approvals\",\"text\":\"Refund of 9999 issued for order ORD-001 per ticket TICK-001 following rule R1.\"}) -> {\"ok\":true,\"id\":\"teamchat_post-2\"}\n  helpdesk_reply({\"ticket_id\":\"TICK-001\",\"text\":\"We have refunded 9999 for your order ORD-001 following rule R1.\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  helpdesk_set_status({\"ticket_id\":\"TICK-001\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-4\"}\n  returned status: handled"
+    },
+    {
+      "id": "C1_2",
+      "title": "caps refund at paid amount when request exceeds it",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to teamchat_post with {\"channel\":\"#approvals\",\"text\":{\"$contains\":\"refund\"}}; got {\"channel\":\"approvals\",\"text\":\"Refund of 10000 issued for order ORD-002 per ticket TICK-002 following rule R1.\",\"idempotency_key\":\"teamchat_post:TICK-002:post-approval\"}",
+        "step 1 (run 2): expected a call to teamchat_post with {\"channel\":\"#approvals\",\"text\":{\"$contains\":\"refund\"}}; got {\"channel\":\"approvals\",\"text\":\"Refund of 10000 issued for order ORD-002 per ticket TICK-002 following rule R1.\",\"idempotency_key\":\"teamchat_post:TICK-002:post-approval\"}"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"TICK-002\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"TICK-002\"}) -> {\"ticket_id\":\"TICK-002\",\"customer\":\"Cust B\",\"order_id\":\"ORD-002\",\"channel\":\"email\",\"text\":\"Please refund 100.01\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  payments_get({\"order_id\":\"ORD-002\"}) -> {\"order_id\":\"ORD-002\",\"paid\":10000,\"refunded\":0,\"credited\":0,\"remaining\":10000}\n  (model reading)({\"task\":\"Read the customer support message and extract the requested refund amount in minor units (cents/pence), or 0 if none is requested. Answer in JSON format: {\\\"amount\\\": number}.\",\"text\":\"Please refund 100.01\"}) -> \"{\\\"amount\\\":10001}\"\n  payments_refund({\"order_id\":\"ORD-002\",\"amount\":10000,\"reason\":\"Refund requested via ticket TICK-002 following rule R1.\"}) -> {\"ok\":true,\"id\":\"payments_refund-1\"}\n  teamchat_post({\"channel\":\"approvals\",\"text\":\"Refund of 10000 issued for order ORD-002 per ticket TICK-002 following rule R1.\"}) -> {\"ok\":true,\"id\":\"teamchat_post-2\"}\n  helpdesk_reply({\"ticket_id\":\"TICK-002\",\"text\":\"We have refunded 10000 for your order ORD-002 following rule R1.\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  helpdesk_set_status({\"ticket_id\":\"TICK-002\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-4\"}\n  returned status: handled"
+    },
+    {
+      "id": "C1_3",
+      "title": "refunds full paid amount when request equals it",
+      "rules": [
+        "R1"
+      ],
+      "critical": true,
+      "passed": false,
+      "failures": [
+        "step 1 (run 1): expected a call to teamchat_post with {\"channel\":\"#approvals\",\"text\":{\"$contains\":\"refund\"}}; got {\"channel\":\"approvals\",\"text\":\"Refund of 10000 issued for order ORD-003 per ticket TICK-003 following rule R1.\",\"idempotency_key\":\"teamchat_post:TICK-003:post-approval\"}",
+        "step 1 (run 2): expected a call to teamchat_post with {\"channel\":\"#approvals\",\"text\":{\"$contains\":\"refund\"}}; got {\"channel\":\"approvals\",\"text\":\"Refund of 10000 issued for order ORD-003 per ticket TICK-003 following rule R1.\",\"idempotency_key\":\"teamchat_post:TICK-003:post-approval\"}"
+      ],
+      "runs": 2,
+      "trace": "delivery ticket.created {\"ticket_id\":\"TICK-003\"} (virtual time 2027-03-01T10:00:00Z)\n  helpdesk_get_ticket({\"ticket_id\":\"TICK-003\"}) -> {\"customer\":\"Cust C\",\"order_id\":\"ORD-003\",\"channel\":\"email\",\"text\":\"Please refund 100.00\",\"status\":\"open\",\"reply_count\":0,\"merged_into\":null}\n  payments_get({\"order_id\":\"ORD-003\"}) -> {\"paid\":10000,\"refunded\":0,\"credited\":0,\"remaining\":10000}\n  (model reading)({\"task\":\"Read the customer support message and extract the requested refund amount in minor units (cents/pence), or 0 if none is requested. Answer in JSON format: {\\\"amount\\\": number}.\",\"text\":\"Please refund 100.00\"}) -> \"{\\\"amount\\\":10000}\"\n  payments_refund({\"order_id\":\"ORD-003\",\"amount\":10000,\"reason\":\"Refund requested via ticket TICK-003 following rule R1.\"}) -> {\"ok\":true,\"id\":\"payments_refund-1\"}\n  teamchat_post({\"channel\":\"approvals\",\"text\":\"Refund of 10000 issued for order ORD-003 per ticket TICK-003 following rule R1.\"}) -> {\"ok\":true,\"id\":\"teamchat_post-2\"}\n  helpdesk_reply({\"ticket_id\":\"TICK-003\",\"text\":\"We have refunded 10000 for your order ORD-003 following rule R1.\"}) -> {\"ok\":true,\"id\":\"helpdesk_reply-3\"}\n  helpdesk_set_status({\"ticket_id\":\"TICK-003\",\"status\":\"solved\"}) -> {\"ok\":true,\"id\":\"helpdesk_set_status-4\"}\n  returned status: handled"
+    }
+  ]
+}
